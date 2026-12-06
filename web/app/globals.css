@@ -67,3 +67,11 @@ table.clickable tbody tr:hover, tr.selected { background: #f4f4f6; }
 .note { border-top: 1px solid #e3e3e8; padding: 0.5rem 0; }
 .note pre { white-space: pre-wrap; font: inherit; margin: 0.2rem 0 0; }
 .note.unread { border-left: 3px solid #0b57d0; padding-left: 0.6rem; }
+.draft header { margin-bottom: 0.2rem; }
+dl.meta { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0; }
+dl.meta dt { color: var(--muted); }
+dl.meta dd { margin: 0; }
+ul.notes, ul.issues { margin: 0; padding-left: 1.2rem; }
+ul.issues { color: var(--warn); list-style: none; padding-left: 0; }
+pre.email { white-space: pre-wrap; font: inherit; background: #f7f7f9; border-left: 3px solid #d2d2d7; padding: 0.8rem; margin: 0; }
+.edit { display: flex; flex-direction: column; gap: 0.5rem; }

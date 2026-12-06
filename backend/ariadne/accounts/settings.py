@@ -92,12 +92,25 @@ def get(s: Session) -> UserSettings:
     return row
 
 
+def _telegram_on(row: UserSettings) -> bool:
+    return row.mode == "telegram" or (row.mode == "hybrid" and row.away)
+
+
 def update(s: Session, patch: SettingsPatch) -> UserSettings:
     row = get(s)
+    before = _telegram_on(row)
     for k, v in patch.model_dump(exclude_none=True).items():
         setattr(row, k, v)
     if row.mode != "hybrid":
         row.away = False                         # Away only means something in hybrid mode
+    if _telegram_on(row) and not before:
+        # Telegram takes over from now: what is already in the web app is not repeated there, but the review
+        # of waiting drafts is offered.
+        from ariadne.core.timeutil import utcnow
+        from ariadne.db.models import Notification
+        for n in s.scalars(select(Notification).where(Notification.sent_at.is_(None))):
+            n.sent_at = utcnow()
+        s.add(Notification(kind="review", ref_type="settings", text="review"))
     s.flush()
     return row
 

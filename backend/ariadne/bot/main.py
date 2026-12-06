@@ -1,8 +1,5 @@
-"""Telegram bot: one bot per install. Each Telegram chat id is linked to one ARIADNE user;
-unknown chat ids get only a short "link your account" answer.
-
-Phase 0: checks configuration only. The bot itself arrives in Phase 4.
-"""
+"""Telegram bot process: one bot per install (README, Telegram). Long polling: works on a laptop with no public
+address. Each chat is linked to one ARIADNE account and sees only that account."""
 import logging
 import time
 
@@ -15,7 +12,10 @@ def run() -> None:
     s = get_settings()
     if not s.telegram_bot_token:
         log.warning("ARIADNE_TELEGRAM_BOT_TOKEN is not set: the bot is idle. See README, section 'Telegram bot'.")
-    else:
-        log.info("Telegram bot configured (%s mode); handlers arrive in Phase 4", s.telegram_mode)
-    while True:
-        time.sleep(3600)
+        while True:
+            time.sleep(3600)
+    if s.telegram_mode == "webhook":
+        log.warning("Webhook mode is not available yet; using long polling.")
+    from ariadne.telegram.api import TelegramAPI
+    from ariadne.telegram.bot import Bot
+    Bot(TelegramAPI(s.telegram_bot_token)).run_forever()

@@ -6,7 +6,7 @@ Ariadne gave Theseus a thread to find his way through the labyrinth. Here the la
 
 ARIADNE finds funded PhD positions in the UK in any subject, scores them against your own profile, drafts emails to supervisors, follows up, reads replies, prepares documents and portal applications, and never sends or submits anything without your approval.
 
-> **Status: early development (Phase 3 of 8 done).** Setup, and the daily search: ARIADNE reads your search links every morning, screens and scores every new advert against your profile, and lists the positions that fit. Emails to supervisors arrive in the next phase. See `docs/PLAN.md` and `docs/STATUS.md`.
+> **Status: early development (Phase 4 of 8 done).** Setup, the daily search, and first emails to supervisors with your approval in the web app or Telegram. Reading replies and reminders arrive in the next phase. See `docs/PLAN.md` and `docs/STATUS.md`.
 
 ## How ARIADNE is meant to be used
 
@@ -105,9 +105,30 @@ FindAPhD is read through a real Chrome window inside the worker container (the s
 
 If you change your research interests, press **Screen skipped adverts again** (setup step 4) so the next search looks again at adverts it skipped as off topic or low fit.
 
+### First emails to supervisors
+
+After each morning search, ARIADNE drafts first emails for positions whose advert invites contacting the supervisor (or says to contact them before applying), scoring at least your minimum, up to your daily number:
+
+- one email per supervisor, even when several of their projects fit you (a paragraph for each);
+- 120 to 180 words, specific to the advert, using only facts from your confirmed profile, signed with your name;
+- your CV attached, and your transcripts when the advert asks for them; never "attached" when it is not;
+- never asking for a meeting or call; a funding question only when the advert is unclear, once per university.
+
+Each draft is also placed in your Gmail Drafts. Review them on **Review emails** (or in Telegram): **Approve** sends exactly what you see, **Edit** takes a full new text or an instruction such as "make it shorter", **Deny** drops it for good. A draft with a problem (for example it says transcripts are attached but you have not uploaded any) cannot be approved until it is fixed. Sending a draft yourself from Gmail, or deleting it there, is noticed too. Things only you can do (a missing supervisor address, a general office address) appear under **Your tasks**.
+
+### Telegram bot (optional)
+
+Each install has its own bot; nothing is shared with anyone.
+
+1. In Telegram, open **@BotFather**, send `/newbot`, choose a name (e.g. "Ariadne") and a username ending in `bot` (e.g. `ariadne_yourname_bot`). BotFather replies with a token.
+2. Put the token in `.env`: `ARIADNE_TELEGRAM_BOT_TOKEN=...`, then `docker compose up -d` again.
+3. In ARIADNE choose the **Telegram** or **Both** mode (setup step 7), press **Link Telegram**, and open the link it shows (or send `/start CODE` to your bot). The code works for 15 minutes.
+
+The bot answers only chats linked to an account on this install, and each chat only sees its own account. In **Both** mode, press **I am going away** on the dashboard (or send `/away` to the bot) and everything comes to Telegram until you press **I am back** (or `/back`). Commands: `/drafts`, `/show 27` (or `#27`), `/status`, `/tasks`, `/away`, `/back`, `/cancel`, `/unlink`.
+
 ### Coming in later phases
 
-Telegram bot (Phase 4), portal filling and the option B setup (Phase 7), backups, updates and deleting all your data (Phase 8).
+Reading replies and reminders (Phase 5), statements and proposals (Phase 6), portal filling and the option B setup (Phase 7), backups, updates and deleting all your data (Phase 8).
 
 ## Deployment profiles
 

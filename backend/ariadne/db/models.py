@@ -7,8 +7,8 @@ tests/test_tenancy.py fails if a new table breaks this rule.
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import JSON, BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ariadne.db.base import Base, TimestampMixin
 from ariadne.db.tenancy import UserOwned
@@ -192,6 +192,13 @@ class Position(UserOwned, Base):
     closed: Mapped[bool] = mapped_column(Boolean, default=False)
     funding: Mapped[str] = mapped_column(String(24), default="unknown")   # FUNDING
 
+    # Outreach state (phd-assistant kept these in Meta keys contact:<id>, outreach:<id>, group:<id>)
+    contact_policy: Mapped[str | None] = mapped_column(String(12))    # required | optional | none
+    outreach_note: Mapped[str | None] = mapped_column(Text)           # why no first email: "skip: ...", "no supervisor email"...
+    grouped_into: Mapped[int | None] = mapped_column(Integer)         # in the first email of this other position
+
+    contacts: Mapped[list["Contact"]] = relationship(back_populates="position", cascade="all, delete-orphan")
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -254,3 +261,115 @@ class Run(UserOwned, Base):
     ok: Mapped[bool | None] = mapped_column(Boolean)
     report: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ------------------------------------------------------------------ outreach and approvals (Phase 4)
+# Copied from phd-assistant app/db/models.py (Contact, EmailMessage, Draft, Insight, UserTask); adapted: user owned,
+# attachments are the user's documents (ids), the Gmail draft reference and a group's position ids are columns.
+
+class Contact(UserOwned, Base):
+    """A supervisor or contact person of a position."""
+    __tablename__ = "contacts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    position_id: Mapped[int] = mapped_column(ForeignKey("positions.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(Text)
+    email: Mapped[str | None] = mapped_column(String(320))
+    position: Mapped[Position] = relationship(back_populates="contacts")
+
+
+class EmailMessage(UserOwned, Base):
+    """One email of the user's PhD correspondence (filled by the inbox in Phase 5, and by sent drafts)."""
+    __tablename__ = "emails"
+    __table_args__ = (UniqueConstraint("user_id", "gmail_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    gmail_id: Mapped[str] = mapped_column(String(80))
+    thread_id: Mapped[str] = mapped_column(String(64), index=True)
+    position_id: Mapped[int | None] = mapped_column(ForeignKey("positions.id", ondelete="SET NULL"))
+    direction: Mapped[str] = mapped_column(String(8))   # in | out
+    sender: Mapped[str] = mapped_column(Text)
+    recipients: Mapped[str | None] = mapped_column(Text)
+    subject: Mapped[str | None] = mapped_column(Text)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    category: Mapped[str | None] = mapped_column(String(24))
+    summary: Mapped[str | None] = mapped_column(Text)
+    body: Mapped[str | None] = mapped_column(Text)
+    message_id_header: Mapped[str | None] = mapped_column(Text)
+    processed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Draft(UserOwned, Base):
+    """An email waiting for the user's decision (Approve / Edit / Deny, in the web app or Telegram)."""
+    __tablename__ = "drafts"
+    __table_args__ = (Index("ix_drafts_user_status", "user_id", "status"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    position_id: Mapped[int | None] = mapped_column(ForeignKey("positions.id", ondelete="SET NULL"))
+    position_ids: Mapped[list | None] = mapped_column(JSON)     # every position one email is about (group email)
+    reply_to_email_id: Mapped[int | None] = mapped_column(ForeignKey("emails.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(16))          # reply | initial | reminder
+    to: Mapped[str] = mapped_column(Text)
+    subject: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)
+    thread_id: Mapped[str | None] = mapped_column(String(64))
+    in_reply_to: Mapped[str | None] = mapped_column(Text)
+    attachments: Mapped[list | None] = mapped_column(JSON)  # [{"document_id": 3, "name": "CV.pdf", "kind": "cv"}]
+    notes: Mapped[list | None] = mapped_column(JSON)        # what the user should know
+    issues: Mapped[list | None] = mapped_column(JSON)       # text check findings; "missing..." blocks Approve
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | approved | denied | sent | superseded
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    gmail_draft_id: Mapped[str | None] = mapped_column(String(64))       # the copy in Gmail Drafts
+    sent_gmail_id: Mapped[str | None] = mapped_column(String(64))
+    decided_via: Mapped[str | None] = mapped_column(String(12))          # web | telegram | gmail
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @property
+    def all_position_ids(self) -> list[int]:
+        return list(self.position_ids or []) or ([self.position_id] if self.position_id else [])
+
+
+class Insight(UserOwned, Base):
+    """Something learned (from an advert, a reply, a portal) that applies to a scope, e.g. a supervisor said
+    a university's funding is home students only -> scope university=<name>."""
+    __tablename__ = "insights"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    scope_type: Mapped[str] = mapped_column(String(16))   # position | department | university | global
+    scope_value: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(24))       # advert | email | portal | manual
+    source_ref: Mapped[str | None] = mapped_column(Text)
+    learned_on: Mapped[date | None] = mapped_column(Date)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class UserTask(UserOwned, Base):
+    """Something only the user can do (find an address, log in, pay, choose under a cap...)."""
+    __tablename__ = "user_tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    position_id: Mapped[int | None] = mapped_column(ForeignKey("positions.id", ondelete="SET NULL"))
+    text: Mapped[str] = mapped_column(Text)
+    due_on: Mapped[date | None] = mapped_column(Date)
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TelegramLink(UserOwned, Base):
+    """The user's Telegram chat with this install's bot. Linked with a one time code from the web app."""
+    __tablename__ = "telegram_links"
+    __table_args__ = (UniqueConstraint("user_id"), UniqueConstraint("chat_id"), UniqueConstraint("link_code"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chat_id: Mapped[int | None] = mapped_column(BigInteger)
+    link_code: Mapped[str | None] = mapped_column(String(32))
+    code_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    linked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    editing_draft_id: Mapped[int | None] = mapped_column(Integer)     # the draft the user pressed Edit on
+    stage: Mapped[str | None] = mapped_column(String(16))             # the review stage being shown
+
+
+class TelegramMessage(UserOwned, Base):
+    """Which draft a bot message shows, so a Reply to it is about that draft and its buttons can be closed."""
+    __tablename__ = "telegram_messages"
+    __table_args__ = (Index("ix_telegram_messages_chat_msg", "chat_id", "message_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    message_id: Mapped[int] = mapped_column(BigInteger)
+    draft_id: Mapped[int | None] = mapped_column(Integer)
+    has_buttons: Mapped[bool] = mapped_column(Boolean, default=False)

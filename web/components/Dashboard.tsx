@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { api, ApiError, type Me, type Note, type Onboarding, type PositionSummary, type Settings } from "@/lib/api";
+import { api, ApiError, type Category, type Me, type Note, type Onboarding, type PositionSummary, type Settings, type Task } from "@/lib/api";
+import { TelegramLink } from "@/components/TelegramLink";
 
 const MODE_TEXT: Record<Settings["mode"], string> = {
   web: "Web: you review and approve everything here.",
@@ -18,6 +19,8 @@ export function Dashboard() {
   const [onboarding, setOnboarding] = useState<Onboarding | null>(null);
   const [summary, setSummary] = useState<PositionSummary | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
+  const [cats, setCats] = useState<Category[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -28,6 +31,8 @@ export function Dashboard() {
         setOnboarding(o);
         api<PositionSummary>("/api/positions/summary").then(setSummary).catch(() => undefined);
         api<Note[]>("/api/notifications").then(setNotes).catch(() => undefined);
+        api<{ categories: Category[] }>("/api/drafts/overview").then((x) => setCats(x.categories)).catch(() => undefined);
+        api<Task[]>("/api/tasks").then(setTasks).catch(() => undefined);
       })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 401) router.replace("/login");
@@ -38,6 +43,15 @@ export function Dashboard() {
   async function logout() {
     await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     router.replace("/");
+  }
+
+  async function setAway(away: boolean) {
+    const s = await api<Settings>("/api/me/settings", { method: "PATCH", body: { away } }).catch(() => null);
+    if (s) setSettings(s);
+  }
+  async function taskDone(id: number) {
+    await api(`/api/tasks/${id}/done`, { method: "POST" }).catch(() => undefined);
+    setTasks(tasks.filter((t) => t.id !== id));
   }
 
   if (error) return <p role="alert" className="error">{error}</p>;
@@ -56,6 +70,15 @@ export function Dashboard() {
       <section className="card">
         <h1>Welcome, {me.display_name}</h1>
         <p>Mode: {MODE_TEXT[settings.mode]}</p>
+        {settings.mode === "hybrid" && (
+          <p>
+            {settings.away ? "🧳 Away: everything goes to Telegram. " : "💻 At the computer. "}
+            <button className="secondary" onClick={() => setAway(!settings.away)}>
+              {settings.away ? "I am back" : "I am going away"}
+            </button>
+          </p>
+        )}
+        {settings.mode !== "web" && <TelegramLink />}
         {onboarding && !onboarding.complete ? (
           <>
             <p>
@@ -69,6 +92,22 @@ export function Dashboard() {
           </p>
         )}
       </section>
+      <section className="card">
+        <h2>Emails to review</h2>
+        <p>{cats.map((c) => `${c.title}: ${c.count}`).join(" · ") || "Loading..."}</p>
+        <p><Link className="button" href="/app/review">Review emails</Link></p>
+      </section>
+      {tasks.length > 0 && (
+        <section className="card">
+          <h2>Your tasks ({tasks.length})</h2>
+          <ul className="plain">
+            {tasks.slice(0, 10).map((t) => (
+              <li key={t.id}>{t.text}{t.due_on ? ` (by ${t.due_on})` : ""}{" "}
+                <button className="link" onClick={() => taskDone(t.id)}>Done</button></li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="card">
         <h2>Positions</h2>
         {summary ? (

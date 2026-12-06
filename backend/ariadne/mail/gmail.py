@@ -107,10 +107,15 @@ class GmailClient:
         if in_reply_to:
             msg["In-Reply-To"] = msg["References"] = in_reply_to
         msg.set_content(body)
-        for path in attachments:
-            path = Path(path)
-            maintype, subtype = ("application", "pdf") if path.suffix.lower() == ".pdf" else ("application", "octet-stream")
-            msg.add_attachment(path.read_bytes(), maintype=maintype, subtype=subtype, filename=path.name)
+        for item in attachments:
+            if isinstance(item, tuple):          # ARIADNE: (filename, bytes, mime type) of a decrypted document
+                name, data, mime = item
+                maintype, _, subtype = (mime or "application/octet-stream").partition("/")
+            else:
+                path = Path(item)
+                name, data = path.name, path.read_bytes()
+                maintype, subtype = ("application", "pdf") if path.suffix.lower() == ".pdf" else ("application", "octet-stream")
+            msg.add_attachment(data, maintype=maintype, subtype=subtype or "octet-stream", filename=name)
         return {"raw": base64.urlsafe_b64encode(msg.as_bytes()).decode()}
 
     def send(self, to: str, subject: str, body: str, *, thread_id: str | None = None,

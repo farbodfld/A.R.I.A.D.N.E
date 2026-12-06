@@ -147,3 +147,15 @@ export type RunInfo = {
   added: number | null; errors: string[]; error: string | null;
 };
 export type Note = { id: number; kind: string; text: string; created_at: string; read: boolean };
+
+export type DraftKind = "reply" | "initial" | "reminder";
+export type Category = { kind: DraftKind; title: string; count: number };
+export type Attachment = { document_id: number; name: string; kind: string };
+export type DraftItem = {
+  id: number; kind: DraftKind; status: string; to: string; subject: string; body: string;
+  attachments: Attachment[]; notes: string[]; issues: string[]; blocked: string | null; version: number;
+  position_id: number | null; position_ids: number[]; position_title: string | null; university: string | null;
+  score: number | null; deadline: string | null; created_at: string | null;
+};
+export type TelegramStatus = { configured: boolean; bot_username: string | null; linked: boolean; linked_at: string | null };
+export type Task = { id: number; text: string; due_on: string | null; position_id: number | null };

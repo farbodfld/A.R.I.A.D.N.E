@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, type Onboarding, type Settings } from "@/lib/api";
+import { TelegramLink } from "@/components/TelegramLink";
 import { Messages, useAction, type StepProps } from "./common";
 
 export function PreferencesStep({ onChange, ready }: StepProps & { ready: boolean }) {
@@ -44,7 +45,7 @@ export function PreferencesStep({ onChange, ready }: StepProps & { ready: boolea
             <span><strong>{n}</strong>: {d}</span>
           </label>
         ))}
-        {s.mode !== "web" && <p className="hint">You will link your Telegram bot when that part of ARIADNE is ready (README, Telegram).</p>}
+        {s.mode !== "web" && <TelegramLink />}
       </fieldset>
 
       <fieldset>

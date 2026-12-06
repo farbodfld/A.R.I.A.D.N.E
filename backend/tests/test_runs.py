@@ -143,17 +143,19 @@ def test_schedule_once_per_local_day_after_morning_time(make_user):
     early = datetime(2026, 11, 17, 7, 0, tzinfo=timezone.utc)          # 07:00 London, before 08:00
     late = datetime(2026, 11, 17, 9, 0, tzinfo=timezone.utc)
     assert runs.schedule_due(early) == 0
-    assert runs.schedule_due(late) == 1                                  # findaphd only: no jobs.ac.uk link
+    assert runs.schedule_due(late) == 2              # findaphd then outreach (no jobs.ac.uk link)
     assert runs.schedule_due(late) == 0
     with tenant_session(uid) as s:
-        r = s.scalars(select(Run)).one()
-        assert (r.kind, r.trigger, r.run_on) == ("findaphd", "schedule", date(2026, 11, 17))
+        rs = s.scalars(select(Run).order_by(Run.id)).all()
+        assert [(r.kind, r.trigger, r.run_on) for r in rs] == [("findaphd", "schedule", date(2026, 11, 17)),
+                                                               ("outreach", "schedule", date(2026, 11, 17))]
     with tenant_session(not_onboarded) as s:
         assert s.scalars(select(Run)).all() == []
     with tenant_session(uid) as s:                    # done today: not queued again even after it finished
-        s.scalars(select(Run)).one().status = "done"
+        for r in s.scalars(select(Run)):
+            r.status = "done"
     assert runs.schedule_due(late) == 0
-    assert runs.schedule_due(datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc)) == 1
+    assert runs.schedule_due(datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc)) == 2
 
 
 def test_schedule_respects_the_users_timezone(make_user):
@@ -162,7 +164,7 @@ def test_schedule_respects_the_users_timezone(make_user):
         from ariadne.accounts import settings as st
         st.get(s).timezone = "Asia/Tehran"                               # UTC+3:30
     assert runs.schedule_due(datetime(2026, 11, 17, 4, 0, tzinfo=timezone.utc)) == 0      # 07:30 there
-    assert runs.schedule_due(datetime(2026, 11, 17, 4, 31, tzinfo=timezone.utc)) == 1     # 08:01 there
+    assert runs.schedule_due(datetime(2026, 11, 17, 4, 31, tzinfo=timezone.utc)) == 2     # 08:01 there
 
 
 def test_interrupted_runs_are_marked_failed(make_user):
