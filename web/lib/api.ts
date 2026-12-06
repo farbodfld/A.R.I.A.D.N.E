@@ -22,6 +22,19 @@ export function errorMessage(detail: Detail, status: number): string {
   return status >= 500 ? "ARIADNE had a problem. Try again in a moment." : `Request failed (${status}).`;
 }
 
+/** Multipart upload (the browser sets the Content-Type boundary itself). */
+export async function upload<T>(path: string, form: FormData, fetcher: typeof fetch = fetch): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetcher(path, { method: "POST", headers: { "X-Ariadne-Client": "web" }, body: form, credentials: "same-origin" });
+  } catch {
+    throw new ApiError(0, "Cannot reach ARIADNE. Is it running?");
+  }
+  const data = await r.json().catch(() => undefined);
+  if (!r.ok) throw new ApiError(r.status, errorMessage(data?.detail, r.status));
+  return data as T;
+}
+
 export async function api<T>(
   path: string,
   init: { method?: string; body?: unknown } = {},
@@ -68,3 +81,47 @@ export type Settings = {
   daily_budget_usd: number;
   portal_fill_mode: "browser" | "claude_session";
 };
+
+export type StepKey = "api_key" | "documents" | "profile" | "interests" | "search_links" | "gmail" | "preferences";
+export type Onboarding = {
+  steps: { key: StepKey; title: string; done: boolean }[];
+  ready_to_finish: boolean;
+  complete: boolean;
+  next: StepKey | null;
+};
+export type Doc = {
+  id: number; kind: string; label: string; filename: string; content_type: string;
+  size_bytes: number; is_current: boolean; created_at?: string | null;
+};
+export type Module = { name: string; mark: string };
+export type Thesis = { title: string; mark: string; supervisor: string; summary: string };
+export type Education = {
+  degree: string; institution: string; department: string; country: string; start: string; end: string;
+  classification: string; overall_mark: string; modules: Module[]; thesis: Thesis | null;
+};
+export type Experience = { role: string; employer: string; location: string; start: string; end: string; points: string[] };
+export type Project = { title: string; summary: string; link: string };
+export type Language = { language: string; level: string };
+export type EnglishTest = { name: string; overall: string; components: string; date: string };
+export type Publication = { citation: string; status: string; link: string };
+export type Referee = { title: string; name: string; position: string; institution: string; email: string; relationship: string };
+export type ProfileData = {
+  full_name: string; title: string; email: string; nationality: string;
+  fee_status: "home" | "international" | "unknown";
+  education: Education[]; experience: Experience[]; projects: Project[]; skills: string[];
+  languages: Language[]; english_test: EnglishTest | null; publications: Publication[]; awards: string[];
+  referees: Referee[]; do_not_mention: string[];
+};
+export type ProfileOut = {
+  status: "empty" | "draft" | "confirmed"; data: ProfileData; missing_for_confirm: string[];
+  extracted_at?: string | null; confirmed_at?: string | null; check_these: string[];
+};
+export type Preferences = {
+  research_interests: string; keywords: string[]; exclude_topics: string[]; exclude_cities: string[];
+  exclude_self_funded: boolean; exclude_home_fees_only: boolean; start_wanted: string;
+};
+export type SearchLink = {
+  id: number; site: "findaphd" | "jobsac"; url: string; label: string; active: boolean;
+  last_checked_at?: string | null; warnings: string[];
+};
+export type GmailStatus = { client_set: boolean; connected: boolean; email: string | null; redirect_uri: string };

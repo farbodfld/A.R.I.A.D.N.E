@@ -55,6 +55,13 @@ class Settings(BaseSettings):
     # Signed in browser sessions last this many days (sliding: renewed while in use).
     session_days: int = 30
 
+    # Claude models: strong for anything a person reads, cheap for sorting and screening.
+    model_strong: str = "claude-opus-5-5"
+    model_cheap: str = "claude-haiku-5-5"
+
+    # Uploaded documents: largest file accepted.
+    max_upload_mb: int = 15
+
     log_level: str = "INFO"
 
     @property

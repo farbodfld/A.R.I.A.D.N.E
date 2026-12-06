@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, type Me, type Settings } from "@/lib/api";
+import Link from "next/link";
+import { api, ApiError, type Me, type Onboarding, type Settings } from "@/lib/api";
 
 const MODE_TEXT: Record<Settings["mode"], string> = {
   web: "Web: you review and approve everything here.",
@@ -14,13 +15,15 @@ export function Dashboard() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [onboarding, setOnboarding] = useState<Onboarding | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([api<Me>("/api/me"), api<Settings>("/api/me/settings")])
-      .then(([m, s]) => {
+    Promise.all([api<Me>("/api/me"), api<Settings>("/api/me/settings"), api<Onboarding>("/api/onboarding")])
+      .then(([m, s, o]) => {
         setMe(m);
         setSettings(s);
+        setOnboarding(o);
       })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 401) router.replace("/login");
@@ -49,9 +52,19 @@ export function Dashboard() {
       <section className="card">
         <h1>Welcome, {me.display_name}</h1>
         <p>Mode: {MODE_TEXT[settings.mode]}</p>
-        <p className="hint">
-          Next: onboarding (your documents, profile, research interests and search links) arrives in Phase 2.
-        </p>
+        {onboarding && !onboarding.complete ? (
+          <>
+            <p>
+              Setup: {onboarding.steps.filter((x) => x.done).length} of {onboarding.steps.length} steps done.
+            </p>
+            <p><Link className="button" href="/app/onboarding">Continue setup</Link></p>
+          </>
+        ) : (
+          <p>
+            Setup is complete. <Link href="/app/onboarding">Change your documents, profile or settings</Link>. The daily
+            search arrives in the next phase.
+          </p>
+        )}
       </section>
     </>
   );

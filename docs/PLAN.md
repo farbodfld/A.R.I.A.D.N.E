@@ -81,7 +81,6 @@ Every rule in brief section 3 becomes a guard in code plus a test, for example:
 - Approve is blocked when the text says "attached" and no file is attached, when the greeting name does not match the address, or when text checks fail (dash connectors, stock phrases, meeting requests, length 120 to 180 words for first emails).
 - No meeting request unless the supervisor offered one.
 - Reminders: live thread check before drafting and again at Approve; auto replies ignored; max 4; not for expired or under 50 fit.
-- AI writing ban list: reference draft only, never attached.
 - Status counts computed by SQL over the whole table, never by a model.
 - Housekeeping never closes a position the user applied to.
 - Programme cap check before any portal work.
@@ -95,16 +94,27 @@ Every rule in brief section 3 becomes a guard in code plus a test, for example:
 | 0 | Skeleton | Repo layout, Docker Compose, config, crypto, Alembic, startup migrations, pytest + Next.js test setup |
 | 1 | Data model + auth | Multi-tenant models, user scoped repositories, sign up / log in, tenancy tests |
 | 2 | Onboarding | Upload documents (encrypted), CV to profile extraction, confirm/correct form, interests and exclusions, search link builder (guide + suggestion from keywords), API key, preferences, mode choice, Telegram link, Gmail connect |
-| 3 | Discovery + scoring | FindAPhD and jobs.ac.uk parsers (ported with fixtures), per user links, advert archive, cheap screen, strong fit score 0 to 100, funding and eligibility from fee status |
+| 3 | Discovery + scoring | FindAPhD and jobs.ac.uk parsers copied from phd-assistant with their fixtures, per user links, advert archive, cheap screen, strong fit score 0 to 100, funding and eligibility from fee status |
 | 4 | Outreach + approvals | Contact policy, grouped first emails, review dashboard by category with counts, Telegram Approve / Edit / Deny, send guard, Gmail drafts recreated on start |
 | 5 | Inbox + reminders | Whole thread reading, continuous history + backfill command, classification, insights, rejections close positions, reply drafts with real attachments, reminders with live checks |
-| 6 | Documents | Statements and proposals per project (docx + pdf, versioned), university templates, AI ban handling, revise on request and replace on the email |
+| 6 | Documents | Statements and proposals per project (docx + pdf, versioned), university templates, revise on request and replace on the email |
 | 7 | Portals | Packs, Claude session kit, browser fill (option A or B) |
 | 8 | Operations | Per user scheduler (timezone, chain that halts and resumes), housekeeping, budgets and cost report, chat agent, delete-my-data, export |
 
 ## 7. Not copied from phd-assistant
 
-`data/`, `knowledge/profile.yaml`, `knowledge/private.yaml`, `secrets/`, `.env`, `project_dump.txt`, all Persian text and RTL helpers, hard coded search URLs, single owner assumptions, Farbod specific SOP lines (e.g. named referees, employer exclusions). Code is ported by reading and rewriting, not by copying the folder.
+`data/`, `knowledge/profile.yaml`, `knowledge/private.yaml`, `secrets/`, `.env`, `project_dump.txt`, all Persian text and RTL helpers, hard coded search URLs, single owner assumptions, Farbod specific SOP lines (e.g. named referees, employer exclusions). 
+
+## 7a. Reuse of phd-assistant code (decided 6 Dec 2026)
+
+The phd-assistant code is tested and debugged in daily use, so ARIADNE **copies it file by file and adapts it**, rather than rewriting it. Each phase starts by copying the matching modules and tests, then changes only what the product needs:
+- fixed values become user settings (e.g. the search URLs in `discovery/sources.py` become each user's own links; everything else in the FindAPhD and jobs.ac.uk code stays as it is);
+- queries go through tenant sessions and new tables get `user_id`;
+- Persian text and RTL helpers are replaced by English; Farbod specific facts come from the user's profile instead;
+- single owner settings (`TELEGRAM_OWNER_ID`, one Gmail token, one documents folder) become per user.
+Each copied file keeps a header line naming its phd-assistant source, so later fixes can be carried across.
+
+There is **no AI writing ban rule** in ARIADNE: `ai_writing` entries in `institutions.yaml`, `ai_writing_banned()` and the related flags, pack fields and SOP lines are left out when copying.
 
 ## 8. Distribution and setup (decided 6 Dec 2026)
 

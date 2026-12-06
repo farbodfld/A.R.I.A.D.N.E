@@ -6,7 +6,7 @@ Ariadne gave Theseus a thread to find his way through the labyrinth. Here the la
 
 ARIADNE finds funded PhD positions in the UK in any subject, scores them against your own profile, drafts emails to supervisors, follows up, reads replies, prepares documents and portal applications, and never sends or submits anything without your approval.
 
-> **Status: early development (Phase 1 of 8 done).** You can create your account and log in; the features below arrive phase by phase. See `docs/PLAN.md` and `docs/STATUS.md`.
+> **Status: early development (Phase 2 of 8 done).** You can create your account and complete setup (documents, profile, interests, search links, Gmail). The daily search and outreach arrive in the next phases. See `docs/PLAN.md` and `docs/STATUS.md`.
 
 ## How ARIADNE is meant to be used
 
@@ -35,17 +35,64 @@ Open http://localhost:3000 and create your account. On the default `local_single
 
 **Back up your encryption key.** On first start ARIADNE creates `data/secret.key` (unless you set `ARIADNE_SECRET_KEYS`). Without it your stored documents cannot be decrypted.
 
-## Full setup guide
+## Setup guide
 
-The complete step by step guide is written as each phase lands:
+After `docker compose up`, open http://localhost:3000, create your account, and follow **Set up ARIADNE**. Each step below matches a step there.
 
-1. Anthropic API key (Phase 2)
-2. Google Cloud project, Gmail API, OAuth consent screen published to Production, OAuth client (Phase 2)
-3. Telegram bot with BotFather, linking your account (Phase 4)
-4. Onboarding: documents, profile, research interests, FindAPhD and jobs.ac.uk search links (Phase 2)
-5. Communication modes: web, Telegram, hybrid with Away (Phase 4)
-6. Portals: option A (built in browser filler) and option B (Claude in Chrome portal session), and how to switch (Phase 7)
-7. Backups, updates, deleting all your data (Phase 8)
+### 1. Anthropic API key
+
+ARIADNE uses Claude through your own key, so model costs go to your own Anthropic account.
+
+1. Sign in at [console.anthropic.com](https://console.anthropic.com), add a payment method and some credit (Billing).
+2. Settings → API keys → Create key. Copy it (it starts with `sk-ant-`).
+3. Paste it in step 1. ARIADNE checks it with Anthropic before saving it, encrypted.
+
+You set a daily spending limit in the last step (default 3 USD). When it is reached, ARIADNE stops model calls until midnight in your timezone.
+
+### 2. Your documents
+
+Upload your CV, transcripts, degree certificates and, if you have one, an English test result. PDF works best (Word, PNG and JPEG are accepted). Files are encrypted on your computer. ARIADNE attaches these real files when a supervisor asks for them, always after your approval.
+
+### 3. Your profile
+
+Press **Read my CV**: Claude reads your CV into a draft profile (degrees, grades, modules, thesis, experience, projects, publications, referees). Check every field, correct anything wrong, choose your fee status (home or international), list anything you never want mentioned, then **Save and confirm**. ARIADNE only ever states facts from this confirmed profile.
+
+### 4. Research interests
+
+Describe what you want to research, add keywords, and say what you will not consider (topics, cities, self funded positions, home fees only positions).
+
+### 5. Search links
+
+ARIADNE checks your own search pages every day:
+
+1. Search on [findaphd.com](https://www.findaphd.com) or [jobs.ac.uk](https://www.jobs.ac.uk) for your field.
+2. Apply filters on the site: a UK location, your subject, and funding. On FindAPhD, choose "non-EU students" if you need international fees covered. On jobs.ac.uk, choose job type "PhDs".
+3. Copy the address of the results page and paste it in step 5. Add one link per subject area (up to 10).
+
+**Suggest links from my keywords** builds a starting point from your keywords: open it, refine the filters, and paste back the final address.
+
+### 6. Gmail
+
+You connect Gmail through your own Google Cloud project. Nothing passes through anyone else. About 10 minutes, once.
+
+1. Go to [console.cloud.google.com](https://console.cloud.google.com) and create a project (e.g. "ARIADNE").
+2. **APIs & Services → Library**: search "Gmail API" and press **Enable**.
+3. **Google Auth Platform** (called "OAuth consent screen" in older menus) → **Get started**: app name "ARIADNE", your email as support and contact email, audience **External**. Save.
+4. **Data access → Add or remove scopes**: add `.../auth/gmail.readonly` and `.../auth/gmail.compose`. Save.
+5. **Audience → Publish app**, and confirm **In production**. Do not skip this: while the app is in Testing, Google disconnects it every 7 days. Google will not review the app; that is fine for your own use.
+6. **Clients → Create client**: type **Web application**. Under **Authorised redirect URIs** add exactly the address shown in step 6 of ARIADNE (by default `http://localhost:3000/api/gmail/callback`). Create, then **Download JSON**.
+7. In ARIADNE step 6, upload that JSON file and press **Connect Gmail**.
+8. Google shows "Google hasn't verified this app". This is expected for an app you made yourself: press **Advanced → Go to ARIADNE (unsafe)**, then **tick both permissions** (read your email; manage drafts and send email) and continue.
+
+What ARIADNE can do with your Gmail: read messages (it reads whole threads, to see supervisors' replies), create drafts, and send an email only after you approve its exact text and attachments. It cannot delete mail or change labels. Disconnecting in ARIADNE also revokes its access at Google.
+
+### 7. How ARIADNE works for you
+
+Choose where you review and approve (web, Telegram, or both with an Away switch), your daily routine, how many first emails a day, the minimum fit score (positions below it are skipped), reminder spacing (at most 4 reminders per position), your daily model budget, and how university portals are filled (A: ARIADNE fills them in a browser window, B: your own Claude session with Claude in Chrome). You always press Submit yourself.
+
+### Coming in later phases
+
+Telegram bot (Phase 4), portal filling and the option B setup (Phase 7), backups, updates and deleting all your data (Phase 8).
 
 ## Deployment profiles
 
