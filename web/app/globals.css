@@ -1,0 +1,9 @@
+:root { --fg: #1d1d1f; --muted: #6e6e73; --ok: #1a7f37; --warn: #9a6700; --error: #cf222e; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); }
+.container { max-width: 720px; margin: 4rem auto; padding: 0 1.5rem; }
+.lead { color: var(--muted); }
+.badge { display: inline-block; padding: 0.4rem 0.8rem; border-radius: 6px; border: 1px solid currentColor; }
+.badge-ok { color: var(--ok); }
+.badge-warn { color: var(--warn); }
+.badge-error { color: var(--error); }

@@ -1,0 +1,70 @@
+# ARIADNE on one machine. Ports are bound to 127.0.0.1: nothing is reachable from the network.
+# For the server profile, put a reverse proxy with HTTPS in front of `web` (see README).
+name: ariadne
+
+x-backend: &backend
+  build: ./backend
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    ARIADNE_DATABASE_URL: postgresql+psycopg://ariadne:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/ariadne
+    ARIADNE_DATA_DIR: /data
+  volumes:
+    - ./data:/data
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ariadne
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ariadne
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ariadne"]
+      interval: 5s
+      retries: 10
+
+  api:
+    <<: *backend
+    command: ["ariadne", "api"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      retries: 10
+
+  worker:
+    <<: *backend
+    command: ["ariadne", "worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  bot:
+    <<: *backend
+    command: ["ariadne", "bot"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./web
+      args:
+        ARIADNE_API_URL: http://api:8000
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:

@@ -1,0 +1,31 @@
+"""FastAPI application: the web app and the Telegram bot both work through this API's services."""
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+
+from ariadne import __version__
+from ariadne.core.config import get_settings
+from ariadne.db.base import get_engine
+
+
+def create_app() -> FastAPI:
+    s = get_settings()
+    app = FastAPI(title="ARIADNE", version=__version__)
+    app.add_middleware(CORSMiddleware, allow_origins=[s.web_origin], allow_credentials=True,
+                       allow_methods=["*"], allow_headers=["*"])
+
+    @app.get("/api/health")
+    def health():
+        db_ok = True
+        try:
+            with get_engine().connect() as conn:
+                conn.execute(text("SELECT 1"))
+        except Exception:
+            db_ok = False
+        return {"status": "ok" if db_ok else "degraded", "version": __version__,
+                "profile": s.profile.value, "database": db_ok}
+
+    return app
+
+
+app = create_app()
