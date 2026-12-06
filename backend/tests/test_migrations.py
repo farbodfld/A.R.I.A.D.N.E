@@ -55,3 +55,15 @@ def test_failing_fix_retries_next_start(monkeypatch):
         pass
     state["fail"] = False
     assert m.migrate() == ["2026-12-06-flaky"]
+
+
+def test_url_with_percent_sign():
+    """A password like p%40ss must not break the migration config."""
+    from sqlalchemy.engine import make_url
+    from ariadne.db.base import make_engine
+    eng = make_engine("sqlite:///" + str(__import__("tempfile").mkdtemp()) + "/a.db")
+    cfg = m.alembic_config(eng)
+    eng2 = make_engine("postgresql+psycopg://u:p%25ss@localhost/db")
+    cfg2 = m.alembic_config(eng2)
+    assert make_url(cfg2.get_main_option("sqlalchemy.url")).password == "p%ss"
+    assert cfg.get_main_option("sqlalchemy.url").startswith("sqlite")

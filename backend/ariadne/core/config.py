@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     telegram_mode: str = "polling"          # polling | webhook
     telegram_webhook_url: str = ""
 
+    # Who may create an account: auto (local_single: only the first account; otherwise open),
+    # open, or closed (existing accounts only).
+    signup: str = "auto"
+
+    # Signed in browser sessions last this many days (sliding: renewed while in use).
+    session_days: int = 30
+
     log_level: str = "INFO"
 
     @property
@@ -77,6 +84,8 @@ class Settings(BaseSettings):
                 raise ValueError("ARIADNE_SECRET_KEYS is required on the server profile")
             if not self.web_origin.startswith("https://"):
                 raise ValueError("ARIADNE_WEB_ORIGIN must be https on the server profile")
+        if self.signup not in ("auto", "open", "closed"):
+            raise ValueError("ARIADNE_SIGNUP must be auto, open or closed")
         if self.telegram_mode not in ("polling", "webhook"):
             raise ValueError("ARIADNE_TELEGRAM_MODE must be polling or webhook")
         if self.telegram_mode == "webhook" and not self.telegram_webhook_url:

@@ -6,7 +6,7 @@ Ariadne gave Theseus a thread to find his way through the labyrinth. Here the la
 
 ARIADNE finds funded PhD positions in the UK in any subject, scores them against your own profile, drafts emails to supervisors, follows up, reads replies, prepares documents and portal applications, and never sends or submits anything without your approval.
 
-> **Status: early development (Phase 0 of 8).** The skeleton runs; the features below arrive phase by phase. See `docs/PLAN.md` and `docs/STATUS.md`.
+> **Status: early development (Phase 1 of 8 done).** You can create your account and log in; the features below arrive phase by phase. See `docs/PLAN.md` and `docs/STATUS.md`.
 
 ## How ARIADNE is meant to be used
 
@@ -31,7 +31,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Open http://localhost:3000. The page shows whether the API and database are running.
+Open http://localhost:3000 and create your account. On the default `local_single` profile only the first account can be created; after that the install is yours and sign up closes.
 
 **Back up your encryption key.** On first start ARIADNE creates `data/secret.key` (unless you set `ARIADNE_SECRET_KEYS`). Without it your stored documents cannot be decrypted.
 
@@ -55,6 +55,8 @@ The complete step by step guide is written as each phase lands:
 | `local_multi` | Several accounts sharing one install and one Telegram bot |
 | `server` | Same as `local_multi` on a server behind HTTPS; requires `ARIADNE_SECRET_KEYS` and an https `ARIADNE_WEB_ORIGIN` |
 
+Whatever the profile, each user only ever sees their own data: every table is scoped by user, and a test suite checks every table for it. `ARIADNE_SIGNUP` (`auto`, `open`, `closed`) controls who may create accounts.
+
 ## Development
 
 ```bash
@@ -62,7 +64,8 @@ The complete step by step guide is written as each phase lands:
 cd backend
 python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-pytest
+pytest                                   # SQLite
+TEST_POSTGRES_URL=postgresql+psycopg://postgres:pw@localhost:5432/postgres pytest   # PostgreSQL, a fresh database per test
 
 # web
 cd web

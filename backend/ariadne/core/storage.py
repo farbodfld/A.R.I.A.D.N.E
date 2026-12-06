@@ -57,3 +57,9 @@ class LocalEncryptedStore:
                 n += 1
             folder.rmdir()
         return n
+
+
+def get_store() -> "LocalEncryptedStore":
+    from ariadne.core.config import get_settings
+    from ariadne.core.crypto import get_cipher
+    return LocalEncryptedStore(get_settings().blobs_dir, get_cipher())
