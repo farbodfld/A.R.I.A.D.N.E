@@ -81,3 +81,7 @@ web/       Next.js web app
 docs/      PLAN.md (build plan), STATUS.md (progress)
 data/      created at run time: encrypted documents, portal folders, key file (never committed)
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

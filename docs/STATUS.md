@@ -6,3 +6,4 @@
 - 2026-12-06: Decrypted copies only in data/portals/<id>/ for open portals, removed by housekeeping (approved). Plan approved.
 - 2026-12-06: **Phase 0 done.** Backend skeleton (config with 3 profiles, Fernet encryption with rotation and key file, encrypted per user blob store, SQLAlchemy base, Alembic + run once start-up fixes, FastAPI /api/health, worker and bot stubs, `ariadne` CLI, secret redacting logs): 26 tests pass. Web skeleton (Next.js 16, /api proxy, health badge): 6 tests pass, build and typecheck pass. Docker Compose (db, api, worker, bot, web on 127.0.0.1), .env.example, README stub. Not yet run under Docker (no Docker in the build VM).
 - Next: Phase 1, multi-tenant data model and auth.
+- 2026-12-06: MIT license added (LICENSE, README, pyproject, package.json).
