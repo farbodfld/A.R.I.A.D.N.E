@@ -125,3 +125,25 @@ export type SearchLink = {
   last_checked_at?: string | null; warnings: string[];
 };
 export type GmailStatus = { client_set: boolean; connected: boolean; email: string | null; redirect_uri: string };
+
+export type Funding = "full_international" | "competition" | "unclear" | "home_only" | "partial" | "self_funded" | "unknown";
+export type Position = {
+  id: number; source: "findaphd" | "jobsac"; title: string; university: string | null; score: number | null;
+  funding: Funding; deadline_text: string | null; deadline_date: string | null; apply_method: string | null;
+  type: string | null; closed: boolean; link: string | null; created_at?: string | null;
+};
+export type PositionDetail = Position & {
+  supervisor_contact: string | null; fit_note: string | null; fit_reason: string | null;
+  application_route: string | null; status: string | null; email_done: boolean; portal_done: boolean;
+};
+export type PositionSummary = {
+  open: number; closed: number; green: number; yellow: number; orange: number;
+  deadline_within_14_days: number; excluded: number;
+};
+export type Excluded = { id: number; source: string; title: string; reason: string | null; link: string | null };
+export type RunInfo = {
+  id: number; kind: "jobsac" | "findaphd"; status: "queued" | "running" | "done" | "failed"; trigger: string;
+  ok: boolean | null; created_at: string; started_at: string | null; finished_at: string | null;
+  added: number | null; errors: string[]; error: string | null;
+};
+export type Note = { id: number; kind: string; text: string; created_at: string; read: boolean };

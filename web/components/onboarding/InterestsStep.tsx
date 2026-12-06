@@ -66,7 +66,15 @@ export function InterestsStep({ onChange }: StepProps) {
         <input value={p.start_wanted} onChange={(e) => setP({ ...p, start_wanted: e.target.value })} placeholder="e.g. October 2027" />
       </label>
       <Messages error={a.error} notice={a.notice} />
-      <button onClick={save} disabled={a.busy}>Save</button>
+      <div className="row">
+        <button onClick={save} disabled={a.busy}>Save</button>
+        <button className="secondary" disabled={a.busy} onClick={() => a.run(
+          () => api<{ forgotten: number }>("/api/discovery/rescreen-skipped", { method: "POST" }),
+          "Adverts skipped as off topic or low fit will be screened again in the next search.")}>
+          Screen skipped adverts again
+        </button>
+      </div>
+      <p className="hint">Changed your interests? Screen skipped adverts again so the next search looks at them with the new interests.</p>
     </section>
   );
 }

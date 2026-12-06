@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { api, ApiError, type Me, type Onboarding, type Settings } from "@/lib/api";
+import { api, ApiError, type Me, type Note, type Onboarding, type PositionSummary, type Settings } from "@/lib/api";
 
 const MODE_TEXT: Record<Settings["mode"], string> = {
   web: "Web: you review and approve everything here.",
@@ -16,6 +16,8 @@ export function Dashboard() {
   const [me, setMe] = useState<Me | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [onboarding, setOnboarding] = useState<Onboarding | null>(null);
+  const [summary, setSummary] = useState<PositionSummary | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -24,6 +26,8 @@ export function Dashboard() {
         setMe(m);
         setSettings(s);
         setOnboarding(o);
+        api<PositionSummary>("/api/positions/summary").then(setSummary).catch(() => undefined);
+        api<Note[]>("/api/notifications").then(setNotes).catch(() => undefined);
       })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 401) router.replace("/login");
@@ -61,11 +65,33 @@ export function Dashboard() {
           </>
         ) : (
           <p>
-            Setup is complete. <Link href="/app/onboarding">Change your documents, profile or settings</Link>. The daily
-            search arrives in the next phase.
+            Setup is complete. <Link href="/app/onboarding">Change your documents, profile or settings</Link>.
           </p>
         )}
       </section>
+      <section className="card">
+        <h2>Positions</h2>
+        {summary ? (
+          <p>
+            {summary.open} open: {summary.green} strong, {summary.yellow} good, {summary.orange} possible.{" "}
+            {summary.deadline_within_14_days} closing within 14 days.
+          </p>
+        ) : <p className="hint">Loading...</p>}
+        <p><Link className="button" href="/app/positions">See positions</Link></p>
+      </section>
+      {notes.length > 0 && (
+        <section className="card">
+          <h2>Latest from ARIADNE</h2>
+          {notes.slice(0, 5).map((n) => (
+            <div key={n.id} className={`note ${n.read ? "" : "unread"}`}>
+              <span className="hint">{new Date(n.created_at).toLocaleString()}</span>
+              <pre>{n.text}</pre>
+            </div>
+          ))}
+          <button className="link" onClick={() => api("/api/notifications/read", { method: "POST" }).then(() =>
+            setNotes(notes.map((n) => ({ ...n, read: true }))))}>Mark all as read</button>
+        </section>
+      )}
     </>
   );
 }

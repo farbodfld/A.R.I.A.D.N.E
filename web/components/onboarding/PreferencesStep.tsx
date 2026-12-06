@@ -55,7 +55,7 @@ export function PreferencesStep({ onChange, ready }: StepProps & { ready: boolea
           <label>Inbox checks<input value={times} onChange={(e) => setTimes(e.target.value)} placeholder="08:00, 14:00, 17:00, 20:00" /></label>
           <label>First emails per day<input type="number" min={0} max={100} value={s.daily_email_limit} onChange={num("daily_email_limit")} /></label>
           <label>Minimum fit score<input type="number" min={0} max={100} value={s.min_fit_score} onChange={num("min_fit_score")} />
-            <span className="hint">Positions below this are skipped (0 to 100).</span></label>
+            <span className="hint">No emails for positions below this score. Below 35 a position is not tracked at all.</span></label>
           <label>Days between reminders<input type="number" min={3} max={60} value={s.reminder_spacing_days} onChange={num("reminder_spacing_days")} /></label>
           <label>Reminders per position<input type="number" min={0} max={4} value={s.max_reminders} onChange={num("max_reminders")} /></label>
           <label>Daily model budget (USD)<input type="number" min={0} max={100} step={0.5} value={s.daily_budget_usd} onChange={num("daily_budget_usd")} />

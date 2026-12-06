@@ -27,6 +27,10 @@ dependencies = [
     "google-auth-oauthlib>=1.1",
     "python-docx>=1.1",
     "pyyaml>=6.0",
+    "beautifulsoup4>=4.12",
+    "lxml>=5.0",
+    "filelock>=3.13",
+    "patchright==1.64.4",
 ]
 
 [project.optional-dependencies]
@@ -42,4 +46,4 @@ testpaths = ["tests"]
 include = ["ariadne*"]
 
 [tool.setuptools.package-data]
-ariadne = ["db/migrations/*.py", "db/migrations/*.mako", "db/migrations/versions/*.py"]
+ariadne = ["db/migrations/*.py", "db/migrations/*.mako", "db/migrations/versions/*.py", "sops/*.md", "knowledge/*.yaml"]

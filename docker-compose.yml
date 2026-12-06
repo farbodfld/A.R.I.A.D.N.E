@@ -3,7 +3,9 @@
 name: ariadne
 
 x-backend: &backend
-  build: ./backend
+  build:
+    context: ./backend
+    target: app
   restart: unless-stopped
   env_file: .env
   environment:
@@ -42,6 +44,11 @@ services:
 
   worker:
     <<: *backend
+    build:
+      context: ./backend
+      target: worker
+    init: true
+    shm_size: 512m            # Chrome needs more shared memory than Docker's default
     command: ["ariadne", "worker"]
     depends_on:
       api:

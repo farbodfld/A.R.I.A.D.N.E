@@ -94,7 +94,7 @@ Every rule in brief section 3 becomes a guard in code plus a test, for example:
 | 0 | Skeleton | Repo layout, Docker Compose, config, crypto, Alembic, startup migrations, pytest + Next.js test setup |
 | 1 | Data model + auth | Multi-tenant models, user scoped repositories, sign up / log in, tenancy tests |
 | 2 | Onboarding | Upload documents (encrypted), CV to profile extraction, confirm/correct form, interests and exclusions, search link builder (guide + suggestion from keywords), API key, preferences, mode choice, Telegram link, Gmail connect |
-| 3 | Discovery + scoring | FindAPhD and jobs.ac.uk parsers copied from phd-assistant with their fixtures, per user links, advert archive, cheap screen, strong fit score 0 to 100, funding and eligibility from fee status |
+| 3 | Discovery + scoring | FindAPhD and jobs.ac.uk parsers copied from phd-assistant with their fixtures, per user links, advert archive, one screening call per advert (cheap model, as in phd-assistant) giving funding category and fit score 0 to 100, eligibility decided in code from fee status and preferences |
 | 4 | Outreach + approvals | Contact policy, grouped first emails, review dashboard by category with counts, Telegram Approve / Edit / Deny, send guard, Gmail drafts recreated on start |
 | 5 | Inbox + reminders | Whole thread reading, continuous history + backfill command, classification, insights, rejections close positions, reply drafts with real attachments, reminders with live checks |
 | 6 | Documents | Statements and proposals per project (docx + pdf, versioned), university templates, revise on request and replace on the email |

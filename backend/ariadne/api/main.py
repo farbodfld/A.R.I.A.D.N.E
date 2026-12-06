@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from ariadne import __version__
-from ariadne.api.routes import (auth, credentials, documents, gmail, onboarding, profile, search,
+from ariadne.api.routes import (auth, credentials, documents, gmail, onboarding, positions, profile, search,
                                 settings as settings_routes)
 from ariadne.api.security import CSRFMiddleware
 from ariadne.core.config import get_settings
@@ -25,6 +25,7 @@ def create_app() -> FastAPI:
     app.include_router(search.router)
     app.include_router(gmail.router)
     app.include_router(onboarding.router)
+    app.include_router(positions.router)
 
     @app.get("/api/health")
     def health():

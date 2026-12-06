@@ -6,7 +6,7 @@ Ariadne gave Theseus a thread to find his way through the labyrinth. Here the la
 
 ARIADNE finds funded PhD positions in the UK in any subject, scores them against your own profile, drafts emails to supervisors, follows up, reads replies, prepares documents and portal applications, and never sends or submits anything without your approval.
 
-> **Status: early development (Phase 2 of 8 done).** You can create your account and complete setup (documents, profile, interests, search links, Gmail). The daily search and outreach arrive in the next phases. See `docs/PLAN.md` and `docs/STATUS.md`.
+> **Status: early development (Phase 3 of 8 done).** Setup, and the daily search: ARIADNE reads your search links every morning, screens and scores every new advert against your profile, and lists the positions that fit. Emails to supervisors arrive in the next phase. See `docs/PLAN.md` and `docs/STATUS.md`.
 
 ## How ARIADNE is meant to be used
 
@@ -89,6 +89,21 @@ What ARIADNE can do with your Gmail: read messages (it reads whole threads, to s
 ### 7. How ARIADNE works for you
 
 Choose where you review and approve (web, Telegram, or both with an Away switch), your daily routine, how many first emails a day, the minimum fit score (positions below it are skipped), reminder spacing (at most 4 reminders per position), your daily model budget, and how university portals are filled (A: ARIADNE fills them in a browser window, B: your own Claude session with Claude in Chrome). You always press Submit yourself.
+
+### The daily search
+
+Once setup is finished, every morning after your chosen time (in your timezone) ARIADNE reads each of your search links. For every advert it has not seen before it:
+
+1. reads the advert page (once; it never downloads an advert it already screened);
+2. asks Claude (the cheaper model) to judge funding, location and fit against your confirmed profile and interests, and to score it from 0 to 100: how well it matches your interests (40), how well your skills fit (40), how close it is to your past work (20);
+3. applies the rules in code: outside the UK, a city you excluded, or funding you cannot use (for international applicants: home only or home rate fees; self funded if you chose to skip it) goes to **Checked and excluded** with the reason; positions below 35 are not tracked;
+4. adds the rest to **Positions**, coloured green (70+), yellow (50 to 69) or orange (35 to 49).
+
+It also updates deadlines that changed on the site, and closes positions whose advert was taken down (never one you already acted on). Press **Search now** on the Positions page to search immediately. The report of each search appears on your dashboard.
+
+FindAPhD is read through a real Chrome window inside the worker container (the site blocks simple downloads), which is why the worker image is larger and the first build takes a few minutes.
+
+If you change your research interests, press **Screen skipped adverts again** (setup step 4) so the next search looks again at adverts it skipped as off topic or low fit.
 
 ### Coming in later phases
 

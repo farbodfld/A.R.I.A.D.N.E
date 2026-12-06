@@ -27,3 +27,14 @@ class FakeMessages:
 def fake_sdk(**kw):
     msgs = FakeMessages(**kw)
     return SimpleNamespace(messages=msgs), msgs
+
+
+class FakeLLM:
+    """Returns queued outputs per task; records calls. (Copied from phd-assistant tests/fakes.py.)"""
+    def __init__(self, outputs: dict):
+        self.outputs = {k: list(v) for k, v in outputs.items()}
+        self.calls = []
+
+    def complete(self, task, prompt, *, context=(), instructions=None, output=None):
+        self.calls.append((task, prompt))
+        return self.outputs[task].pop(0)

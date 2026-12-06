@@ -1,0 +1,55 @@
+# Copied from phd-assistant knowledge/institutions.yaml; adapted: only public facts about institutions.
+# Removed: AI writing rules, the England only location rule (ARIADNE covers the whole UK), and lines about
+# one applicant. `match` is checked against the position's university (case-insensitive substring).
+
+- name: University of Oxford
+  match: [oxford]
+  application_limit:
+    max: 3
+    per: admissions cycle
+    note: Each applicant may apply to at most 3 Oxford graduate courses per cycle.
+  portal_notes:
+    - The References tab sends reference requests the moment you leave it with "ready" ticked.
+    - "SITS buttons: submitbutton1 = Save and Proceed, prevbutton1 = Previous."
+    - Existing applications open from the course Apply link, not the general eVision portal.
+
+- name: GW4 BioMed
+  match: [gw4]
+  application_limit: {max: 2, per: round, title_match: [], note: At most two GW4 projects per candidate.}
+
+- name: University of Bath
+  match: [bath]
+  application_limit: {max: 2, per: round, title_match: [engineering & design], note: Bath Engineering & Design studentships allow at most 2 projects.}
+
+- name: University of Southampton
+  match: [southampton]
+  funding_note: Some university funded studentships are for British/European students only; check that a project covers international fees.
+
+- name: University of Exeter
+  match: [exeter]
+  funding_ambiguity: >-
+    Adverts say "funding of fees" without stating international fees. International applicants should ask
+    whether the full international fee is covered.
+  portal_notes:
+    - "chosen.js selects: set select.value then trigger change and chosen:updated."
+    - "SITS button2id = Save and continue."
+    - Referees email references to PGRApplicants@exeter.ac.uk quoting the reference number.
+
+- name: University of Surrey
+  match: [surrey]
+  funding_ambiguity: Adverts mention an "international (waiver)"; confirm it covers the full international fee.
+
+- name: University of Manchester
+  match: [manchester]
+  funding_note: School scholarships cover fees + UKRI stipend but are competitive at School level.
+
+- name: University of Cambridge
+  match: [cambridge]
+  portal_notes:
+    - "PrimeFaces widgets: PrimeFaces.widgets[key].selectValue(val)."
+    - Referees are contacted automatically by the portal.
+  funding_note: Gates Cambridge has its own deadlines and essays.
+
+- name: University College London
+  match: [university college london, ucl]
+  funding_note: Check each studentship; some UCL schemes make international students pay the fee difference.

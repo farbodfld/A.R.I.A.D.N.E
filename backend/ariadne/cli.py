@@ -16,6 +16,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("worker", help="run the scheduler worker")
     sub.add_parser("bot", help="run the Telegram bot")
     sub.add_parser("gen-key", help="print a new encryption key for ARIADNE_SECRET_KEYS")
+    disc = sub.add_parser("discover", help="queue and run a search now for one user (by email)")
+    disc.add_argument("email")
+    disc.add_argument("--source", choices=["jobsac", "findaphd", "all"], default="all")
     args = p.parse_args(argv)
 
     if args.cmd == "gen-key":
@@ -36,6 +39,20 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "worker":
         from ariadne.worker.main import run
         run()
+    elif args.cmd == "discover":
+        from sqlalchemy import select
+        from ariadne.db.models import User
+        from ariadne.db.tenancy import system_session, tenant_session
+        from ariadne.discovery import runs
+        with system_session() as s:
+            uid = s.scalar(select(User.id).where(User.email == args.email.strip().lower()))
+        if uid is None:
+            print(f"no user {args.email}")
+            return 1
+        kinds = ["jobsac", "findaphd"] if args.source == "all" else [args.source]
+        with tenant_session(uid) as s:
+            runs.request(s, kinds)
+        print(f"carried out {runs.work_queue()} run(s); see the web app for the results")
     elif args.cmd == "bot":
         from ariadne.bot.main import run
         run()
