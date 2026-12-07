@@ -6,7 +6,9 @@ Ariadne gave Theseus a thread to find his way through the labyrinth. Here the la
 
 ARIADNE finds funded PhD positions in the UK in any subject, scores them against your own profile, drafts emails to supervisors, follows up, reads replies, prepares documents and portal applications, and never sends or submits anything without your approval.
 
-> **Status: early development (Phase 4 of 8 done).** Setup, the daily search, and first emails to supervisors with your approval in the web app or Telegram. Reading replies and reminders arrive in the next phase. See `docs/PLAN.md` and `docs/STATUS.md`.
+> **Status: all planned features are built (phases 0 to 8) and tested automatically, but not yet run against real accounts and real university portals.** Expect rough edges on first use, and report them. See `docs/PLAN.md` and `docs/STATUS.md`.
+
+**New here? Read this file from top to bottom once.** It takes you from nothing to a running ARIADNE: what you need, how to start it, every setup step, how each feature works, and how to keep it running.
 
 ## How ARIADNE is meant to be used
 
@@ -18,6 +20,17 @@ ARIADNE is source code you run yourself. Nobody hosts it for you, and nothing is
 - your own Telegram bot (optional).
 
 Your documents, OAuth tokens, API key and bot token are encrypted at rest with a key that only your install has.
+
+## What you need before you start
+
+- A computer that can run [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS or Linux), with about 5 GB free, and [Git](https://git-scm.com/downloads).
+- An [Anthropic](https://console.anthropic.com) account with a payment method and some credit: it pays for the model calls (you set a daily limit).
+- A Google account with Gmail, which ARIADNE reads and drafts in (you create your own Google Cloud OAuth client, step 6 below, about 10 minutes).
+- Your CV, transcripts and degree certificates as PDF files.
+- Optional: Telegram, to review and approve from your phone.
+- Optional: a Claude subscription with Claude in Chrome, if you want portals filled by your own Claude session (option B) instead of with your API key.
+
+Set aside about an hour for the first setup.
 
 ## Quick start (Docker)
 
@@ -236,6 +249,16 @@ Back up three things:
 3. The `data/` folder (encrypted files in `data/blobs/`, portal packs, the browser profile).
 
 To restore on a new machine: put back `data/` and your key, start only the database (`docker compose up -d db`), load the dump (`docker compose exec -T db psql -U ariadne ariadne < ariadne-YYYY-MM-DD.sql`), then `docker compose up -d`.
+
+### Troubleshooting
+
+- **`docker compose` says it cannot connect to the Docker engine** (e.g. `dockerDesktopLinuxEngine` not found): Docker Desktop is not running. Start it, wait until it says it is running, then try again.
+- **http://localhost:3000 does not open**: check `docker compose ps`; every service should be running or healthy. `docker compose logs api` shows why one is not. Another program may already use port 3000 or 8000.
+- **Gmail disconnects after a week**: the Google app is still in Testing. Publish it (step 6, point 5) and connect again.
+- **"Google hasn't verified this app"**: expected for your own app; see step 6, point 8.
+- **Today's work is paused**: a step failed (often the daily budget or the API key). Fix the cause, then press Resume on the dashboard.
+- **The portal window (http://localhost:6080/vnc.html) is blank**: `docker compose logs portal`; press Stop and then Fill with ARIADNE again.
+- **The Telegram bot does not answer**: check `ARIADNE_TELEGRAM_BOT_TOKEN` in `.env`, run `docker compose up -d` again, and link the chat from the dashboard.
 
 ### Logs and stopping
 
