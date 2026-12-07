@@ -134,7 +134,14 @@ def finish(user_id: int, state: str, code: str) -> str:
         raise GmailAuthError("Google gave no refresh token. Remove ARIADNE's access at myaccount.google.com/permissions, then connect again.")
     email = fetch_email(creds)
     with tenant_session(user_id) as s:
+        first = not secrets.has_secret(s, "gmail_token")
         secrets.set_secret(s, "gmail_token", json.dumps({"credentials": json.loads(creds.to_json()), "email": email}))
+        if first:
+            # A continuous history from the start: import past PhD threads before the first live inbox check.
+            from datetime import date, timedelta
+
+            from ariadne.discovery import runs
+            runs.request(s, ["backfill"], params={"since": (date.today() - timedelta(days=runs.BACKFILL_DAYS)).isoformat()})
     return email
 
 

@@ -159,3 +159,9 @@ export type DraftItem = {
 };
 export type TelegramStatus = { configured: boolean; bot_username: string | null; linked: boolean; linked_at: string | null };
 export type Task = { id: number; text: string; due_on: string | null; position_id: number | null };
+
+export type Mail = {
+  id: number; direction: "in" | "out"; sender: string; recipients: string | null; subject: string | null;
+  sent_at: string; category: string | null; summary: string | null; position_id: number | null;
+  position_title: string | null; thread_id: string; body: string;
+};

@@ -17,15 +17,17 @@ from ariadne.discovery import runner
 
 log = logging.getLogger(__name__)
 ACTIVE = ("queued", "running")
-KINDS = runner.SOURCES + ("outreach",)
-DAILY_CHAIN = ("jobsac", "findaphd", "outreach")     # carried out in this order (queue order)
+KINDS = runner.SOURCES + ("outreach", "inbox", "backfill")
+DAILY_CHAIN = ("inbox", "jobsac", "findaphd", "outreach")     # carried out in this order (queue order)
+BACKFILL_DAYS = 120                                          # history imported when Gmail is first connected
 
 
 def local_today(tz: str, now: datetime | None = None) -> date:
     return (now or utcnow()).astimezone(ZoneInfo(tz)).date()
 
 
-def request(s, kinds: list[str], trigger: str = "user", run_on: date | None = None) -> list[Run]:
+def request(s, kinds: list[str], trigger: str = "user", run_on: date | None = None,
+            params: dict | None = None) -> list[Run]:
     """Queue runs in the user's tenant session; an already queued or running run of a kind is reused."""
     out = []
     for kind in kinds:
@@ -35,7 +37,7 @@ def request(s, kinds: list[str], trigger: str = "user", run_on: date | None = No
         if existing:
             out.append(existing)
             continue
-        r = Run(kind=kind, status="queued", trigger=trigger, run_on=run_on)
+        r = Run(kind=kind, status="queued", trigger=trigger, run_on=run_on, params=params)
         s.add(r)
         s.flush()
         out.append(r)
@@ -84,6 +86,47 @@ def outreach(user_id: int, run_id: int, today: date) -> dict:
     return out
 
 
+def _gmail_or_fail(user_id: int):
+    g = make_gmail(user_id)
+    if g is None:
+        from ariadne.mail.gmail_auth import GmailAuthError
+        raise GmailAuthError("Gmail is not connected. Connect it in Set up ARIADNE, step 6.")
+    return g
+
+
+def inbox(user_id: int, run_id: int, today: date) -> dict:
+    """Check the inbox, retry emails whose analysis failed, and tell the user what came in."""
+    from dataclasses import asdict
+
+    from ariadne.mail.inbox import check_inbox, retry_unprocessed
+    gmail = _gmail_or_fail(user_id)
+    llm = make_llm(user_id, run_id)
+    with tenant_session(user_id) as s:
+        rep = check_inbox(s, gmail, llm)
+        retry_unprocessed(s, gmail, llm, today, rep)
+        if rep.analysed or rep.errors:
+            s.add(Notification(kind="report", ref_type="inbox", text=rep.summary()))
+        if rep.drafts:
+            s.add(Notification(kind="review", ref_type="inbox", text="review"))
+    return asdict(rep)
+
+
+def backfill(user_id: int, run_id: int, params: dict, today: date) -> dict:
+    """Import past PhD conversations (no analysis, no drafts) so reminders and matching see the whole history."""
+    from dataclasses import asdict
+    from datetime import timedelta
+
+    from ariadne.mail.inbox import backfill as do_backfill
+    since = date.fromisoformat(params["since"]) if params.get("since") else today - timedelta(days=BACKFILL_DAYS)
+    gmail = _gmail_or_fail(user_id)
+    with tenant_session(user_id) as s:
+        rep = do_backfill(s, gmail, since, llm=make_llm(user_id, run_id))
+        s.add(Notification(kind="report", ref_type="inbox",
+                           text=f"Email history imported since {since}: {rep.stored} PhD email(s) recorded, "
+                                f"{rep.skipped} unrelated skipped. No replies were drafted for them."))
+    return asdict(rep)
+
+
 def claim_next() -> tuple[int, int, str] | None:
     """(run id, user id, kind) of the oldest queued run, now marked running; None when nothing waits."""
     with system_session() as s:
@@ -106,6 +149,11 @@ def execute(run_id: int, user_id: int, kind: str) -> None:
         if kind == "outreach":
             report = outreach(user_id, run_id, today)
             ok = not report["errors"]
+        elif kind in ("inbox", "backfill"):
+            with tenant_session(user_id) as s:
+                params = dict(s.get(Run, run_id).params or {})
+            report = inbox(user_id, run_id, today) if kind == "inbox" else backfill(user_id, run_id, params, today)
+            ok = not report["errors"]
         else:
             rep = runner.discover(user_id, kind, make_llm(user_id, run_id), today, fetcher=make_fetcher(kind))
             ok, report = not rep.errors, runner.report_json(rep)
@@ -115,7 +163,8 @@ def execute(run_id: int, user_id: int, kind: str) -> None:
             else f"{type(exc).__name__}"
         report = {"error": msg}
         with tenant_session(user_id) as s:
-            what = "Email drafting" if kind == "outreach" else f"{runner.SITE_NAME.get(kind, kind)} search"
+            what = {"outreach": "Email drafting", "inbox": "Inbox check", "backfill": "Email history import"}.get(
+                kind, f"{runner.SITE_NAME.get(kind, kind)} search")
             s.add(Notification(kind="error", ref_type="run", ref_id=run_id, text=f"{what} failed: {msg}"))
     with tenant_session(user_id) as s:
         run = s.get(Run, run_id)
@@ -140,27 +189,46 @@ def recover_interrupted() -> int:
                                  report={"error": "the worker stopped during this run"})).rowcount
 
 
+def _parse(hhmm: str) -> time:
+    h, m = (int(x) for x in hhmm.split(":"))
+    return time(h, m)
+
+
 def schedule_due(now: datetime | None = None) -> int:
-    """Queue today's discovery for every onboarded user whose morning time has passed in their timezone,
-    once per day per site. -> how many runs were queued."""
+    """Queue what is due for every onboarded user, in their own timezone:
+    - the morning chain (inbox, then each site with an active link, then email drafting), once a day after their
+      morning time;
+    - an inbox check at each of their inbox times (only the latest time already passed: no backlog after a stop).
+    -> how many runs were queued."""
+    from ariadne.accounts import secrets
     now = now or utcnow()
     with system_session() as s:
-        users = [(st.user_id, st.timezone, st.morning_run_time) for st in
+        users = [(st.user_id, st.timezone, st.morning_run_time, list(st.inbox_check_times or [])) for st in
                  s.scalars(select(UserSettings).where(UserSettings.onboarded_at.is_not(None)))]
     queued = 0
-    for uid, tz, at in users:
+    for uid, tz, at, slots in users:
         local = now.astimezone(ZoneInfo(tz))
-        h, m = (int(x) for x in at.split(":"))
-        if local.time() < time(h, m):
-            continue
+        today = local.date()
         with tenant_session(uid) as s:
-            sites = set(s.scalars(select(SearchLink.site).where(SearchLink.active.is_(True))))
-            for kind in DAILY_CHAIN:
-                if kind in runner.SOURCES and kind not in sites:
-                    continue
-                done = s.scalar(select(Run.id).where(Run.kind == kind, Run.trigger == "schedule",
-                                                     Run.run_on == local.date()))
-                if done is None:
-                    request(s, [kind], trigger="schedule", run_on=local.date())
+            has_gmail = secrets.has_secret(s, "gmail_token")
+            todays = list(s.scalars(select(Run).where(Run.trigger == "schedule", Run.run_on == today)))
+            if local.time() >= _parse(at):
+                sites = set(s.scalars(select(SearchLink.site).where(SearchLink.active.is_(True))))
+                for kind in DAILY_CHAIN:
+                    if kind in runner.SOURCES and kind not in sites:
+                        continue
+                    if kind == "inbox" and not has_gmail:
+                        continue
+                    if any(r.kind == kind and (r.params or {}).get("slot") in (None, "morning") for r in todays):
+                        continue
+                    request(s, [kind], trigger="schedule", run_on=today,
+                            params={"slot": "morning"} if kind == "inbox" else None)
                     queued += 1
+            passed = [x for x in sorted(slots) if local.time() >= _parse(x) and x != at]
+            if has_gmail and passed:
+                slot = passed[-1]
+                if not any(r.kind == "inbox" and (r.params or {}).get("slot") == slot for r in todays):
+                    if s.scalar(select(Run.id).where(Run.kind == "inbox", Run.status.in_(ACTIVE))) is None:
+                        request(s, ["inbox"], trigger="schedule", run_on=today, params={"slot": slot})
+                        queued += 1
     return queued

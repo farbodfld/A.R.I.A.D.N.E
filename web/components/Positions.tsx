@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
-  api, ApiError, type Excluded, type Position, type PositionDetail, type PositionSummary, type RunInfo,
+  api, ApiError, type Excluded, type Mail, type Position, type PositionDetail, type PositionSummary, type RunInfo,
 } from "@/lib/api";
+import { MailItem } from "@/components/Inbox";
 import { band, daysLeft, FUNDING_LABEL, SITE, statusHistory } from "@/lib/positions";
 
 type Tab = "open" | "closed" | "excluded";
@@ -56,6 +57,7 @@ export function Positions() {
   const [summary, setSummary] = useState<PositionSummary | null>(null);
   const [runs, setRuns] = useState<RunInfo[]>([]);
   const [detail, setDetail] = useState<PositionDetail | null>(null);
+  const [mails, setMails] = useState<Mail[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -97,6 +99,7 @@ export function Positions() {
   }
   async function open(p: Position) {
     setDetail(await api<PositionDetail>(`/api/positions/${p.id}`));
+    setMails(await api<Mail[]>(`/api/emails?position_id=${p.id}`).catch(() => []));
   }
   async function toggle(d: PositionDetail) {
     const next = await api<PositionDetail>(`/api/positions/${d.id}/${d.closed ? "reopen" : "close"}`, { method: "POST", body: {} });
@@ -178,6 +181,12 @@ export function Positions() {
               {detail.supervisor_contact && <p><strong>Supervisor:</strong> {detail.supervisor_contact}</p>}
               {detail.application_route && <p><strong>How to apply:</strong> {detail.application_route} ({detail.apply_method})</p>}
               {detail.link && <p><a href={detail.link} target="_blank" rel="noreferrer">Open the advert</a></p>}
+              {mails.length > 0 && (
+                <details open>
+                  <summary>Correspondence ({mails.length})</summary>
+                  <ul className="plain mails">{mails.map((m) => <MailItem key={m.id} m={m} />)}</ul>
+                </details>
+              )}
               <details>
                 <summary>History</summary>
                 <ul className="plain">{statusHistory(detail.status).map((h, i) => <li key={i}><span className="hint">{h.date}</span> {h.text}</li>)}</ul>

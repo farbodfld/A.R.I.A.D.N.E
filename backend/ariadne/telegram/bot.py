@@ -32,12 +32,14 @@ log = logging.getLogger("telegram")
 COMMANDS = [("drafts", "Review drafts, category by category"), ("status", "Positions, drafts, today's cost"),
             ("tasks", "Things only you can do"), ("show", "Show a draft: /show 27"),
             ("away", "Send everything here while you are away"), ("back", "Back at the computer: web app again"),
+            ("backfill", "Import past PhD email: /backfill 2026-09-01"),
             ("cancel", "Cancel an edit"), ("unlink", "Unlink this chat from ARIADNE"), ("help", "Help")]
 HELP = ("I am ARIADNE. I show you every email before it is sent: ✅ Approve sends it, ✏️ Edit changes it, ❌ Deny drops it.\n"
         "To change a draft, press Edit and send the new email (starting with Dear) or say what to change, "
         "e.g. \"make it shorter\". You can also Reply to a draft's message.\n\n"
         "/drafts review drafts\n/show 27 show draft 27 (or just send #27)\n/status where things stand\n/tasks your tasks\n"
-        "/away I am away: send everything here\n/back I am at the computer again\n/cancel cancel an edit\n/unlink unlink this chat")
+        "/away I am away: send everything here\n/back I am at the computer again\n/backfill 2026-09-01 import past PhD email "
+        "from that date (no replies are drafted for it)\n/cancel cancel an edit\n/unlink unlink this chat")
 OPEN = service.OPEN
 
 
@@ -420,6 +422,23 @@ class Bot:
                 out = [bold(f"📝 Your tasks ({len(tasks)})")]
                 out += [esc(f"• {t.text}" + (f" (by {t.due_on})" if t.due_on else "")) for t in tasks[:30]]
                 self.say(chat, "\n".join(out) if tasks else esc("Nothing is waiting for you."))
+            elif cmd == "/backfill":
+                from datetime import date as _date
+
+                from ariadne.accounts import secrets as _secrets
+                from ariadne.discovery import runs as _runs
+                try:
+                    since = _date.fromisoformat(arg.strip())
+                except ValueError:
+                    self.tell(chat, "For example: /backfill 2026-09-01 (past PhD email from that date is recorded, "
+                                    "without drafting replies)")
+                    return
+                if not _secrets.has_secret(s, "gmail_token"):
+                    self.tell(chat, "Connect Gmail in the web app first.")
+                    return
+                _runs.request(s, ["backfill"], params={"since": since.isoformat()})
+                s.commit()
+                self.tell(chat, f"⏳ Importing PhD email since {since}. I will tell you when it is done.")
             elif cmd in ("/away", "/back"):
                 self.set_away(s, chat, cmd == "/away")
             elif cmd == "/unlink":

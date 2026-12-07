@@ -55,7 +55,7 @@ def google(monkeypatch):
 @pytest.fixture
 def client(make_client):
     c = make_client()
-    signup(c)
+    c.uid = signup(c).json()["id"]
     return c
 
 
@@ -91,6 +91,13 @@ def test_full_connect_and_disconnect(client, google):
     assert google.flows[1].code_verifier == "pkce-verifier"          # PKCE verifier carried over
     st = client.get("/api/gmail/status").json()
     assert st["connected"] is True and st["email"] == "ada@gmail.com"
+    from sqlalchemy import select
+
+    from ariadne.db.models import Run
+    from ariadne.db.tenancy import tenant_session
+    with tenant_session(client.uid) as s:
+        runs_ = s.scalars(select(Run)).all()
+        assert [r.kind for r in runs_] == ["backfill"] and "since" in runs_[0].params   # first connect: history
     assert client.delete("/api/gmail").status_code == 204
     assert google.revoked == ["r-token"]
     assert client.get("/api/gmail/status").json()["connected"] is False

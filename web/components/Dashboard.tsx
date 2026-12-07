@@ -95,7 +95,7 @@ export function Dashboard() {
       <section className="card">
         <h2>Emails to review</h2>
         <p>{cats.map((c) => `${c.title}: ${c.count}`).join(" · ") || "Loading..."}</p>
-        <p><Link className="button" href="/app/review">Review emails</Link></p>
+        <p><Link className="button" href="/app/review">Review emails</Link> <Link href="/app/inbox">PhD email</Link></p>
       </section>
       {tasks.length > 0 && (
         <section className="card">

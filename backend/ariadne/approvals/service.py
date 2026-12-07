@@ -74,8 +74,9 @@ def blocking_reason(s: Session, d: Draft) -> str | None:
 
 
 def reply_in_thread(s: Session, gmail, d: Draft) -> bool:
-    """Phase 5: a reminder must not go out when the supervisor already replied (checked live in Gmail)."""
-    return False
+    """A reminder must not go out when the supervisor already replied in its thread (checked live in Gmail)."""
+    from ariadne.outreach.reminder import gmail_reply
+    return gmail_reply(s, gmail, position_of(s, d), d.thread_id)
 
 
 def approve(s: Session, d: Draft, gmail, store, today: date, via: str = "web") -> str:

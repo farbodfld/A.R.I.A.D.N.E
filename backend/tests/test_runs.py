@@ -183,3 +183,50 @@ def test_worker_tick(make_user, monkeypatch):
     monkeypatch.setattr(runs, "work_queue", lambda: calls.append("work") or 0)
     main.run(poll_seconds=0, iterations=2)
     assert calls == ["schedule", "work", "schedule", "work"]
+
+
+def test_schedule_adds_inbox_checks_when_gmail_is_connected(make_user):
+    uid = ready_user(make_user)
+    with tenant_session(uid) as s:
+        secrets.set_secret(s, "gmail_token", "{}")
+    assert runs.schedule_due(datetime(2026, 11, 17, 9, 0, tzinfo=timezone.utc)) == 3    # inbox, findaphd, outreach
+    with tenant_session(uid) as s:
+        rs = s.scalars(select(Run).order_by(Run.id)).all()
+        assert [r.kind for r in rs] == ["inbox", "findaphd", "outreach"] and rs[0].params == {"slot": "morning"}
+        for r in rs:
+            r.status = "done"
+    assert runs.schedule_due(datetime(2026, 11, 17, 13, 0, tzinfo=timezone.utc)) == 0
+    assert runs.schedule_due(datetime(2026, 11, 17, 14, 5, tzinfo=timezone.utc)) == 1    # the 14:00 slot
+    assert runs.schedule_due(datetime(2026, 11, 17, 14, 30, tzinfo=timezone.utc)) == 0
+    # after a long stop only the latest passed slot runs, not a backlog
+    with tenant_session(uid) as s:
+        for r in s.scalars(select(Run)):
+            r.status = "done"
+    assert runs.schedule_due(datetime(2026, 11, 17, 20, 30, tzinfo=timezone.utc)) == 1
+    with tenant_session(uid) as s:
+        assert s.scalars(select(Run).order_by(Run.id.desc())).first().params == {"slot": "20:00"}
+
+
+def test_inbox_run_fails_clearly_without_gmail(make_user, monkeypatch):
+    uid = ready_user(make_user)
+    monkeypatch.setattr(runs, "make_gmail", lambda uid: None)
+    from ariadne.mail.gmail_auth import GmailAuthError
+    with pytest.raises(GmailAuthError):
+        runs.inbox(uid, 0, date(2026, 11, 17))
+
+
+def test_backfill_run_imports_and_reports(make_user, monkeypatch):
+    from tests.fakes import FakeInboxGmail, make_msg
+    uid = ready_user(make_user)
+    with tenant_session(uid) as s:
+        s.add(Position(source="findaphd", title="Learning to Optimize", university="Birmingham",
+                       supervisor_contact="Dr Junqi Tang", score=60))
+    g = FakeInboxGmail([make_msg("o1", "t1", "applicant@example.com", "junqi.tang@bham.ac.uk",
+                                 "PhD enquiry: Learning to Optimize", "Dear Dr Tang", datetime(2026, 9, 2))])
+    monkeypatch.setattr(runs, "make_gmail", lambda uid: g)
+    monkeypatch.setattr(runs, "make_llm", lambda uid, rid: FakeLLM({}))
+    out = runs.backfill(uid, 0, {"since": "2026-09-01"}, date(2026, 11, 17))
+    assert out["stored"] == 1 and "after:" in g.queries[0]
+    with tenant_session(uid) as s:
+        n = s.scalars(select(Notification).where(Notification.ref_type == "inbox")).one()
+        assert "since 2026-09-01: 1 PhD email(s)" in n.text

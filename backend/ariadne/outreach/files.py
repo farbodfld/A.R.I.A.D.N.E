@@ -40,3 +40,7 @@ def materialise(s: Session, store: BlobStore, attachments: list[dict] | None) ->
         d, data = docs.read(s, store, a["document_id"])
         out.append((d.filename, data, d.content_type or mimetypes.guess_type(d.filename)[0] or "application/octet-stream"))
     return out
+
+
+def certificates(s: Session) -> list[dict]:
+    return [ref(d) for d in s.scalars(select(Document).where(Document.kind == "certificate").order_by(Document.id))]

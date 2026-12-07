@@ -29,3 +29,9 @@
   Not testable here: real Gmail sending and a real Telegram bot (need Farbod's own Google client and bot token).
 - Next: Phase 5, inbox and reminders.
 - 2026-12-06: GitHub secret scanning flagged a Google API key in backend/tests/fixtures/jobsac_list.html: jobs.ac.uk's own public Maps key inside the saved page (not ours). Redacted; tests/test_no_secrets.py now fails on any key pattern in tests or code.
+- 2026-12-07: **Phase 5 done (inbox and reminders).** Copied from phd-assistant and adapted: mail/parse.py, matching.py, analysis.py, inbox.py (check_inbox with a five day look back, retry of failed analyses, backfill), mail/reminders.py, outreach/reminder.py (same thread follow ups, missed reply check in Gmail), and their tests (Gmail parsing, inbox, look back, mail quality, reminders).
+  Adaptations: per user; replies signed with the user's name and carrying the user's own files (missing files block Approve); the user's own universities from the profile when screening unknown academic mail; reminder spacing, maximum and minimum score from the user's settings (default 14 days, at most 4); grouped projects from Position.grouped_into; English.
+  New: inbox and backfill runs (morning chain now inbox, search, outreach; one check at the latest passed inbox time, no backlog after a stop; skipped without Gmail); 120 days of past PhD email imported on the first Gmail connect; API POST /api/inbox/check, POST /api/inbox/backfill, GET /api/emails; bot /backfill; web PhD email page (check now, import from a date, list with categories) and correspondence in position details. Replies that ask for a statement or proposal are blocked until Phase 6.
+  Tests: backend 262 (SQLite and PostgreSQL), web 29; build and typecheck pass.
+  Not testable here: a real Gmail inbox (needs Farbod's own Google client).
+- Next: Phase 6, documents (statements and proposals).

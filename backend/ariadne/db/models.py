@@ -66,11 +66,12 @@ class UserSettings(UserOwned, TimestampMixin, Base):
     inbox_check_times: Mapped[list] = mapped_column(JSON, default=lambda: ["08:00", "14:00", "17:00", "20:00"])
     daily_email_limit: Mapped[int] = mapped_column(Integer, default=10)
     min_fit_score: Mapped[int] = mapped_column(Integer, default=50)
-    reminder_spacing_days: Mapped[int] = mapped_column(Integer, default=7)
+    reminder_spacing_days: Mapped[int] = mapped_column(Integer, default=14)
     max_reminders: Mapped[int] = mapped_column(Integer, default=4)
     daily_budget_usd: Mapped[float] = mapped_column(Float, default=3.0)
     portal_fill_mode: Mapped[str] = mapped_column(String(16), default="browser")   # PORTAL_FILL_MODES
     onboarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # set when onboarding is finished
+    last_inbox_check: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class UserSecret(UserOwned, TimestampMixin, Base):
@@ -196,6 +197,7 @@ class Position(UserOwned, Base):
     contact_policy: Mapped[str | None] = mapped_column(String(12))    # required | optional | none
     outreach_note: Mapped[str | None] = mapped_column(Text)           # why no first email: "skip: ...", "no supervisor email"...
     grouped_into: Mapped[int | None] = mapped_column(Integer)         # in the first email of this other position
+    portal_invited_on: Mapped[date | None] = mapped_column(Date)     # a supervisor said to apply through the portal
 
     contacts: Mapped[list["Contact"]] = relationship(back_populates="position", cascade="all, delete-orphan")
 
@@ -256,6 +258,7 @@ class Run(UserOwned, Base):
     status: Mapped[str] = mapped_column(String(12), default="queued")   # RUN_STATUS
     trigger: Mapped[str] = mapped_column(String(12), default="user")    # user | schedule
     run_on: Mapped[date | None] = mapped_column(Date)           # the user's local day it ran for
+    params: Mapped[dict | None] = mapped_column(JSON)           # e.g. {"slot": "14:00"}, {"since": "2026-08-01"}
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ok: Mapped[bool | None] = mapped_column(Boolean)

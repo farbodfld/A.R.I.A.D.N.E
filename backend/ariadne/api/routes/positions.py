@@ -33,6 +33,8 @@ class PositionOut(BaseModel):
 
 
 class PositionDetail(PositionOut):
+    contact_policy: str | None = None
+    outreach_note: str | None = None
     supervisor_contact: str | None
     fit_note: str | None
     fit_reason: str | None

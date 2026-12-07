@@ -75,3 +75,9 @@ ul.notes, ul.issues { margin: 0; padding-left: 1.2rem; }
 ul.issues { color: var(--warn); list-style: none; padding-left: 0; }
 pre.email { white-space: pre-wrap; font: inherit; background: #f7f7f9; border-left: 3px solid #d2d2d7; padding: 0.8rem; margin: 0; }
 .edit { display: flex; flex-direction: column; gap: 0.5rem; }
+ul.mails { padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.mail { border-left: 3px solid #d2d2d7; padding-left: 0.7rem; }
+.mail.in { border-left-color: #0b57d0; }
+.mail-head { background: none; color: var(--fg); padding: 0; display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: baseline; text-align: left; }
+.cat-positive { background: #e8f3ea; color: var(--ok); } .cat-rejection { background: #fdecec; color: var(--error); }
+.cat-question, .cat-request_docs { background: #fff4e0; color: var(--warn); } .cat-auto_reply { background: #f0f0f3; color: var(--muted); }

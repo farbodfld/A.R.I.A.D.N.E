@@ -116,6 +116,20 @@ After each morning search, ARIADNE drafts first emails for positions whose adver
 
 Each draft is also placed in your Gmail Drafts. Review them on **Review emails** (or in Telegram): **Approve** sends exactly what you see, **Edit** takes a full new text or an instruction such as "make it shorter", **Deny** drops it for good. A draft with a problem (for example it says transcripts are attached but you have not uploaded any) cannot be approved until it is fixed. Sending a draft yourself from Gmail, or deleting it there, is noticed too. Things only you can do (a missing supervisor address, a general office address) appear under **Your tasks**.
 
+### Replies and reminders
+
+ARIADNE reads your Gmail at your inbox times (setup step 7; by default 08:00, 14:00, 17:00 and 20:00 in your timezone; the morning check runs before the search). Each check looks back five days, so nothing is missed if a check fails. Press **Check inbox now** on **PhD email** to check at once.
+
+- Only PhD correspondence is kept: mail from or to a supervisor or admissions office of a position you track, or an academic address that Claude judges to be about a PhD. Newsletters, job alerts, events and your own university's IT mail are skipped without reaching the model.
+- Each new reply is read by Claude, which writes a one line summary, notes anything useful about the university or programme, and records tasks only you can do. A rejection or "position filled" closes the position; "apply through the portal" changes its apply method.
+- When a reply needs an answer, a reply draft (in the same thread, signed with your name) waits on **Review emails**. If you already answered from Gmail, no draft is made. If the reply asks for files (transcripts, certificates), they are attached from your documents; if one is missing, or it asks for a statement or proposal (Phase 6), the draft is blocked until you fix it.
+- Automatic replies ("I am away") are recorded but do not count as a reply.
+- The correspondence of each position is shown in its details on **Positions**.
+
+**Reminders.** When a supervisor has not replied, ARIADNE drafts a short follow-up in the same thread after your reminder spacing (default every 14 days), at most your maximum (default 4, never more). There is no reminder after any real reply, for positions below your minimum score, for expired deadlines, or for a project grouped into another one from the same supervisor. A denied reminder is not drafted again. Just before drafting, ARIADNE checks the thread in Gmail once more: if a reply was missed, it is recorded and the reminder is dropped. If the original thread cannot be found, you get a task instead of a fresh email.
+
+**Past email.** When you connect Gmail for the first time, ARIADNE imports your PhD email of the last 120 days (no replies are drafted for it), so reminders know who you already wrote to and who answered. To import from an earlier date, use **Import past email from** on **PhD email**, or send `/backfill 2026-09-01` to the bot.
+
 ### Telegram bot (optional)
 
 Each install has its own bot; nothing is shared with anyone.
@@ -124,11 +138,11 @@ Each install has its own bot; nothing is shared with anyone.
 2. Put the token in `.env`: `ARIADNE_TELEGRAM_BOT_TOKEN=...`, then `docker compose up -d` again.
 3. In ARIADNE choose the **Telegram** or **Both** mode (setup step 7), press **Link Telegram**, and open the link it shows (or send `/start CODE` to your bot). The code works for 15 minutes.
 
-The bot answers only chats linked to an account on this install, and each chat only sees its own account. In **Both** mode, press **I am going away** on the dashboard (or send `/away` to the bot) and everything comes to Telegram until you press **I am back** (or `/back`). Commands: `/drafts`, `/show 27` (or `#27`), `/status`, `/tasks`, `/away`, `/back`, `/cancel`, `/unlink`.
+The bot answers only chats linked to an account on this install, and each chat only sees its own account. In **Both** mode, press **I am going away** on the dashboard (or send `/away` to the bot) and everything comes to Telegram until you press **I am back** (or `/back`). Commands: `/drafts`, `/show 27` (or `#27`), `/status`, `/tasks`, `/away`, `/back`, `/backfill 2026-09-01`, `/cancel`, `/unlink`.
 
 ### Coming in later phases
 
-Reading replies and reminders (Phase 5), statements and proposals (Phase 6), portal filling and the option B setup (Phase 7), backups, updates and deleting all your data (Phase 8).
+Statements and proposals (Phase 6), portal filling and the option B setup (Phase 7), backups, updates and deleting all your data (Phase 8).
 
 ## Deployment profiles
 

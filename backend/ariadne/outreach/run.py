@@ -1,7 +1,7 @@
 """The daily outreach step: sync drafts with Gmail, read contact policies, draft first emails, mirror to Gmail.
 
 Copied from phd-assistant app/outreach/run.py; adapted: per user (tenant session, their daily email limit),
-English report, refusals recorded on the position. Reminders join this step in Phase 5.
+English report, refusals recorded on the position.
 """
 from dataclasses import dataclass, field
 from datetime import date
@@ -15,6 +15,7 @@ from ariadne.outreach.advert import advert_text
 from ariadne.outreach.contact import promote_required
 from ariadne.outreach.gmail_sync import push_drafts, sync_drafts
 from ariadne.outreach.initial import draft_group, group_by_recipient, needs_initial
+from ariadne.outreach.reminder import draft_due_reminders
 
 
 @dataclass
@@ -61,6 +62,13 @@ def run_outreach(s: Session, llm, today: date, gmail=None, store=None, fetcher=N
             r.sent, r.deleted = len(done["sent"]), len(done["deleted"])
         except Exception as exc:
             r.errors.append(f"Gmail sync: {type(exc).__name__}: {exc}")
+    try:
+        r.reminders = len(draft_due_reminders(s, llm, today, gmail=gmail))
+    except BudgetExceeded:
+        r.errors.append("daily model budget reached; reminders resume next run")
+    except Exception as exc:
+        s.rollback()
+        r.errors.append(f"reminders: {type(exc).__name__}: {exc}")
     try:
         r.promoted = promote_required(s, today, lambda p: advert_text(p, fetcher))
         s.commit()

@@ -338,7 +338,7 @@ def test_menu_lists_every_command():
 
     api = MenuAPI()
     Bot(api).setup_menu()
-    assert [c for c, _ in api.commands] == ["drafts", "status", "tasks", "show", "away", "back", "cancel", "unlink", "help"]
+    assert [c for c, _ in api.commands] == ["drafts", "status", "tasks", "show", "away", "back", "backfill", "cancel", "unlink", "help"]
     assert all(d for _, d in COMMANDS)
 
 
@@ -348,3 +348,20 @@ def test_poll_saves_the_offset_before_handling(make_user, bot):
     bot.poll_once(timeout=0)
     with system_session() as s:
         assert s.get(AppMeta, "tg:offset").value == 42
+
+
+def test_backfill_command_queues_an_import(make_user, bot):
+    from ariadne.accounts import secrets
+    from ariadne.db.models import Run
+    uid = make_account(make_user)
+    bot.handle(_msg("/backfill yesterday"))
+    assert "For example: /backfill" in bot.api.sent[-1][1]
+    bot.handle(_msg("/backfill 2026-09-01"))
+    assert "Connect Gmail" in bot.api.sent[-1][1]
+    with tenant_session(uid) as s:
+        secrets.set_secret(s, "gmail_token", "{}")
+    bot.handle(_msg("/backfill 2026-09-01"))
+    assert "Importing PhD email since 2026-09-01" in bot.api.sent[-1][1]
+    with tenant_session(uid) as s:
+        r = s.scalars(select(Run)).one()
+        assert r.kind == "backfill" and r.params == {"since": "2026-09-01"}
