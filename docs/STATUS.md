@@ -41,3 +41,9 @@
   Tests: backend 278 (SQLite and PostgreSQL), web 30; build and typecheck pass.
   Not testable here: real model output quality (needs Farbod's API key).
 - Next: Phase 7, portals (option A and option B).
+- 2026-12-07: **Phase 7 done (portals).** Copied from phd-assistant and adapted: portal/programmes.py, queue.py, pack.py, run.py, submitted.py, the Telegram portal card, /portals, /done and /skip, SOP 35 (generalised), and their tests.
+  Adaptations: state in a new portal_applications table (migration 0009) instead of Meta keys; packs per user in data/portals/u<user>/<position>/ with decrypted copies of the user's files in files/ (removed after Submit or Skip); the applicant's own profile for referees, English evidence and fee status; submitted files stored encrypted and linked to the position; no Google Drive, no AI writing ban; English.
+  New: option A, ARIADNE's browser filler (portal/filler.py: page snapshot, portal_step model call, actions applied only when code allows them: no password, passport, visa, immigration, card or bank fields, no Submit, Pay or Declaration buttons, uploads only from the pack) in a separate `portal` service (Chrome on Xvfb, shown through noVNC on 127.0.0.1:6080; the worker never claims its runs), driven by Continue and Stop; option B kit (PROJECT_INSTRUCTIONS.md, portal-apply SKILL.md and zip) generated from the user's name; portals step in the daily chain; API /api/portals (overview, kit, pack, fill, continue, stop, submitted, skip); web Portals page; README guide for A, B and switching.
+  Tests: backend 299 (SQLite and PostgreSQL), web 33; build and typecheck pass. The page reading, filling, upload and guards were also checked in real Chrome against a test form.
+  Not testable here: a real university portal, and the portal container's noVNC under Docker (first real use should be watched on the laptop).
+- Next: Phase 8, operations.

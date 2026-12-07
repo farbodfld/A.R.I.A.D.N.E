@@ -143,19 +143,20 @@ def test_schedule_once_per_local_day_after_morning_time(make_user):
     early = datetime(2026, 11, 17, 7, 0, tzinfo=timezone.utc)          # 07:00 London, before 08:00
     late = datetime(2026, 11, 17, 9, 0, tzinfo=timezone.utc)
     assert runs.schedule_due(early) == 0
-    assert runs.schedule_due(late) == 2              # findaphd then outreach (no jobs.ac.uk link)
+    assert runs.schedule_due(late) == 3              # findaphd, outreach, portals (no jobs.ac.uk link)
     assert runs.schedule_due(late) == 0
     with tenant_session(uid) as s:
         rs = s.scalars(select(Run).order_by(Run.id)).all()
         assert [(r.kind, r.trigger, r.run_on) for r in rs] == [("findaphd", "schedule", date(2026, 11, 17)),
-                                                               ("outreach", "schedule", date(2026, 11, 17))]
+                                                               ("outreach", "schedule", date(2026, 11, 17)),
+                                                               ("portals", "schedule", date(2026, 11, 17))]
     with tenant_session(not_onboarded) as s:
         assert s.scalars(select(Run)).all() == []
     with tenant_session(uid) as s:                    # done today: not queued again even after it finished
         for r in s.scalars(select(Run)):
             r.status = "done"
     assert runs.schedule_due(late) == 0
-    assert runs.schedule_due(datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc)) == 2
+    assert runs.schedule_due(datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc)) == 3
 
 
 def test_schedule_respects_the_users_timezone(make_user):
@@ -164,7 +165,7 @@ def test_schedule_respects_the_users_timezone(make_user):
         from ariadne.accounts import settings as st
         st.get(s).timezone = "Asia/Tehran"                               # UTC+3:30
     assert runs.schedule_due(datetime(2026, 11, 17, 4, 0, tzinfo=timezone.utc)) == 0      # 07:30 there
-    assert runs.schedule_due(datetime(2026, 11, 17, 4, 31, tzinfo=timezone.utc)) == 2     # 08:01 there
+    assert runs.schedule_due(datetime(2026, 11, 17, 4, 31, tzinfo=timezone.utc)) == 3     # 08:01 there
 
 
 def test_interrupted_runs_are_marked_failed(make_user):
@@ -189,10 +190,10 @@ def test_schedule_adds_inbox_checks_when_gmail_is_connected(make_user):
     uid = ready_user(make_user)
     with tenant_session(uid) as s:
         secrets.set_secret(s, "gmail_token", "{}")
-    assert runs.schedule_due(datetime(2026, 11, 17, 9, 0, tzinfo=timezone.utc)) == 3    # inbox, findaphd, outreach
+    assert runs.schedule_due(datetime(2026, 11, 17, 9, 0, tzinfo=timezone.utc)) == 4    # inbox, findaphd, outreach, portals
     with tenant_session(uid) as s:
         rs = s.scalars(select(Run).order_by(Run.id)).all()
-        assert [r.kind for r in rs] == ["inbox", "findaphd", "outreach"] and rs[0].params == {"slot": "morning"}
+        assert [r.kind for r in rs] == ["inbox", "findaphd", "outreach", "portals"] and rs[0].params == {"slot": "morning"}
         for r in rs:
             r.status = "done"
     assert runs.schedule_due(datetime(2026, 11, 17, 13, 0, tzinfo=timezone.utc)) == 0

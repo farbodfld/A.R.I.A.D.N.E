@@ -17,6 +17,8 @@ NON_TENANT_TABLES = {"users", "app_meta"}
 
 MODES = ("web", "telegram", "hybrid")
 PORTAL_FILL_MODES = ("browser", "claude_session")   # option A | option B (docs/PLAN.md section 4)
+PORTAL_STATUS = ("packed", "submitted", "skipped")
+FILL_STATUS = ("queued", "opening", "waiting_user", "filling", "ready_for_submit", "stopped", "failed")
 SECRET_KINDS = ("anthropic_api_key", "gmail_oauth_client", "gmail_token", "gmail_oauth_state")
 DOCUMENT_KINDS = ("cv", "transcript", "certificate", "english_test", "writing_sample", "other",
                   "statement", "proposal", "template")   # the last three belong to one position
@@ -382,3 +384,29 @@ class TelegramMessage(UserOwned, Base):
     message_id: Mapped[int] = mapped_column(BigInteger)
     draft_id: Mapped[int | None] = mapped_column(Integer)
     has_buttons: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PortalApplication(UserOwned, TimestampMixin, Base):
+    """A portal application for one position: the pack, the browser filling (option A) and what was submitted.
+    (phd-assistant kept this in Meta keys portal:<id>, portal-nudge:<id>:<days> and the applications table.)"""
+    __tablename__ = "portal_applications"
+    __table_args__ = (UniqueConstraint("user_id", "position_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    position_id: Mapped[int] = mapped_column(ForeignKey("positions.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="packed")      # PORTAL_STATUS
+    packed_on: Mapped[date | None] = mapped_column(Date)
+    pack: Mapped[dict | None] = mapped_column(JSON)                         # portal_pack.json
+    issues: Mapped[list] = mapped_column(JSON, default=list)
+    folder: Mapped[str | None] = mapped_column(Text)                        # data/portals/u<user>/<position>
+    nudged: Mapped[list] = mapped_column(JSON, default=list)                # deadline nudges sent (days left)
+    # option A: the browser filler
+    fill_status: Mapped[str | None] = mapped_column(String(20))             # FILL_STATUS
+    fill_message: Mapped[str | None] = mapped_column(Text)                  # what the user should do now
+    fill_command: Mapped[str | None] = mapped_column(String(12))            # continue | stop (from the user)
+    fill_log: Mapped[list] = mapped_column(JSON, default=list)
+    # after Submit (pressed by the user)
+    submitted_on: Mapped[date | None] = mapped_column(Date)
+    reference: Mapped[str | None] = mapped_column(Text)
+    manifest: Mapped[dict | None] = mapped_column(JSON)                     # submitted.json from the session
+    submitted_files: Mapped[list] = mapped_column(JSON, default=list)
+    outcome: Mapped[str] = mapped_column(String(16), default="pending")     # pending | rejected | offer | withdrawn

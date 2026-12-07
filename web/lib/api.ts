@@ -170,3 +170,17 @@ export type PositionDocument = {
   id: number; kind: "statement" | "proposal" | "template"; label: string; filename: string; content_type: string;
   size_bytes: number; version: number | null; revisable: boolean; created_at: string | null;
 };
+
+export type PortalItem = {
+  id: number; title: string; university: string | null; score: number | null; link: string | null;
+  deadline: string | null; days_left: number | null; apply_method: string | null; invited: boolean;
+  status: "packed" | "submitted" | "skipped" | null; packed_on: string | null; issues: string[];
+  fill_status: "queued" | "opening" | "waiting_user" | "filling" | "ready_for_submit" | "stopped" | "failed" | null;
+  fill_message: string | null; submitted_on: string | null; reference: string | null; how_to_start: string;
+  cap: { name: string; max: number; submitted: number[]; full: boolean } | null;
+};
+export type PortalOverview = {
+  mode: "browser" | "claude_session"; away: boolean; ready: PortalItem[]; choose: PortalItem[];
+  submitted: PortalItem[]; portals_folder: string; view_url: string;
+};
+export type PortalKit = { folder: string; portals_folder: string; instructions: string; skill: string };

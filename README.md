@@ -101,7 +101,7 @@ Once setup is finished, every morning after your chosen time (in your timezone) 
 
 It also updates deadlines that changed on the site, and closes positions whose advert was taken down (never one you already acted on). Press **Search now** on the Positions page to search immediately. The report of each search appears on your dashboard.
 
-FindAPhD is read through a real Chrome window inside the worker container (the site blocks simple downloads), which is why the worker image is larger and the first build takes a few minutes.
+FindAPhD is read through a real Chrome window inside the worker container (the site blocks simple downloads), which is why the worker image is larger and the first build takes a few minutes. The `portal` service (option A's browser window) is built from the same image plus a screen viewer.
 
 If you change your research interests, press **Screen skipped adverts again** (setup step 4) so the next search looks again at adverts it skipped as off topic or low fit.
 
@@ -140,6 +140,50 @@ When an advert asks for a personal statement or a research proposal with the fir
 - **University templates.** If the university has its own form or template, upload it there as **University template** (PDF or Word). Documents for that position then follow its sections, questions and word limits.
 - You can also press **Write a statement** or **Write a proposal** on any position.
 
+### University portals
+
+Many PhDs are applied for through the university's own application portal. ARIADNE prepares a **portal pack** for each one and helps fill the portal; **you always log in, and you always press Submit yourself**. ARIADNE never types passwords, passport, visa or bank details, never answers immigration questions or declarations, and never pays fees.
+
+**Packs.** Every morning ARIADNE prepares packs for portal positions a supervisor told you to apply to, and for good fits (score 65+) whose deadline is within 10 days. On **Portals** you can also press **Prepare pack** for any other portal position. A pack costs nothing (no model calls) and holds:
+
+- the position, deadline, programme cap (some doctoral programmes allow only 2 or 3 projects per applicant), institution rules, your contact history with the supervisor, your referees, English evidence and fee status (`portal_pack.json` and `Portal_Pack.md`);
+- `files/`: copies of the files to upload: your CV, transcripts, certificates, English test, and the statement, proposal and university template of that position.
+
+Packs are in `data/portals/u<your account number>/<position number>/` in your ARIADNE folder. The copies in `files/` are not encrypted (the portal needs real files), so they are removed as soon as you record the application as submitted or skipped. You get reminders 7, 3, 1 and 0 days before the deadline.
+
+There are two ways to fill a portal. Choose one in Set up ARIADNE, step 7 (**University portals**). You can switch at any time.
+
+#### Option A (default): ARIADNE fills the portal in its own browser window
+
+1. On **Portals**, press **Fill with ARIADNE** on a pack.
+2. Open the portal window at http://localhost:6080/vnc.html (the link is on the page). It is a real Chrome window running inside ARIADNE, which you see and use in your browser.
+3. In that window, go to the application form, and log in or create the account yourself. Then press **Continue** on the Portals page.
+4. ARIADNE fills the portal page by page with Claude (your API key; a portal costs roughly the same as a few emails), uploads files from the pack and presses Save or Next. It stops and tells you when only you can do something (a login, passport or visa details, a question your profile cannot answer): do it in the window, then press **Continue** again.
+5. When every page is filled, check each page in the window, then press Submit there yourself. Back on Portals, press **I submitted** (with the reference number if you have one), or send `/done 301 REF123` to the bot. If you put files you changed in the pack's `submitted/` folder first, they are stored with the position.
+6. **Stop and close the window** closes the browser. Its sign ins are kept for next time (in `data/browser/`).
+
+Only one portal window is open at a time. While you are away (Telegram mode, or Away in Both mode) only packs are prepared.
+
+#### Option B: your own Claude session with Claude in Chrome
+
+No API cost for portals: the work is done by your Claude subscription. Set it up once:
+
+1. In ARIADNE, choose **B. Your Claude session fills it** under University portals (Set up ARIADNE, step 7), then open **Portals** and press **Show the kit**.
+2. In Claude, create a Project (any name, e.g. "Find PhD") and paste the **project instructions** into it.
+3. Download the **portal-apply** skill and add it to Claude as a skill.
+4. Connect the folder `data/portals/u<your account number>/` in your ARIADNE folder to the session (the exact path is shown on the Portals page).
+5. Install and turn on Claude in Chrome.
+
+After that, for any pack, type `portal 301` in that session. Claude reads the pack, opens the advert and the portal in your Chrome, writes documents on the university's own template when needed (showing them to you first), fills the portal and stops before Submit. After you press Submit, it puts the final files and `submitted.json` in the pack's `submitted/` folder; then press **I submitted** in ARIADNE (or `/done 301 REF123`) and they are stored with the position.
+
+The kit is also saved in `data/portals/u<your account number>/claude-portal-kit/`. Press **Show the kit** again after changing your name in the profile.
+
+#### Switching between A and B
+
+- **A to B:** do the one time setup above (steps 1 to 5). Existing packs work as they are: type `portal <number>` in your Claude session. If an ARIADNE portal window is open, press **Stop and close the window** first.
+- **B to A:** choose **A. ARIADNE fills the portal** in step 7. Packs stay where they are; press **Fill with ARIADNE**. Your Claude Project can stay; it is simply not used.
+- A pack is the same for both options, so you can also finish one application with the other option.
+
 ### Telegram bot (optional)
 
 Each install has its own bot; nothing is shared with anyone.
@@ -148,11 +192,11 @@ Each install has its own bot; nothing is shared with anyone.
 2. Put the token in `.env`: `ARIADNE_TELEGRAM_BOT_TOKEN=...`, then `docker compose up -d` again.
 3. In ARIADNE choose the **Telegram** or **Both** mode (setup step 7), press **Link Telegram**, and open the link it shows (or send `/start CODE` to your bot). The code works for 15 minutes.
 
-The bot answers only chats linked to an account on this install, and each chat only sees its own account. In **Both** mode, press **I am going away** on the dashboard (or send `/away` to the bot) and everything comes to Telegram until you press **I am back** (or `/back`). Commands: `/drafts`, `/show 27` (or `#27`), `/status`, `/tasks`, `/away`, `/back`, `/backfill 2026-09-01`, `/cancel`, `/unlink`.
+The bot answers only chats linked to an account on this install, and each chat only sees its own account. In **Both** mode, press **I am going away** on the dashboard (or send `/away` to the bot) and everything comes to Telegram until you press **I am back** (or `/back`). Commands: `/drafts`, `/show 27` (or `#27`), `/status`, `/tasks`, `/away`, `/back`, `/backfill 2026-09-01`, `/portals`, `/done 301 REF123`, `/skip 301`, `/cancel`, `/unlink`.
 
 ### Coming in later phases
 
-Portal filling and the option B setup (Phase 7), backups, updates and deleting all your data (Phase 8).
+Backups, updates and deleting all your data (Phase 8).
 
 ## Deployment profiles
 

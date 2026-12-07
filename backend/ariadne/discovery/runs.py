@@ -17,8 +17,9 @@ from ariadne.discovery import runner
 
 log = logging.getLogger(__name__)
 ACTIVE = ("queued", "running")
-KINDS = runner.SOURCES + ("outreach", "inbox", "backfill", "document")
-DAILY_CHAIN = ("inbox", "jobsac", "findaphd", "outreach")     # carried out in this order (queue order)
+KINDS = runner.SOURCES + ("outreach", "inbox", "backfill", "document", "portals", "portal_fill")
+DAILY_CHAIN = ("inbox", "jobsac", "findaphd", "outreach", "portals")   # carried out in this order (queue order)
+BROWSER_KINDS = ("portal_fill",)      # claimed only by the portal browser service (option A), never by the worker
 BACKFILL_DAYS = 120                                          # history imported when Gmail is first connected
 
 
@@ -160,10 +161,25 @@ def document(user_id: int, run_id: int, params: dict, today: date) -> dict:
         return {"document_id": w.pdf.id, "version": w.pdf.version, "drafts": [d.id for d in changed], "errors": []}
 
 
-def claim_next() -> tuple[int, int, str] | None:
-    """(run id, user id, kind) of the oldest queued run, now marked running; None when nothing waits."""
+def portals(user_id: int, run_id: int, today: date) -> dict:
+    """Portal packs for invited and urgent positions, and deadline reminders (no model calls)."""
+    from dataclasses import asdict
+
+    from ariadne.core.storage import get_store
+    from ariadne.portal.run import run_portals
+    with tenant_session(user_id) as s:
+        rep = run_portals(s, get_store(), today)
+        if rep.packed or rep.errors:
+            s.add(Notification(kind="report", ref_type="portal", text=rep.summary()))
+    return asdict(rep)
+
+
+def claim_next(browser: bool = False) -> tuple[int, int, str] | None:
+    """(run id, user id, kind) of the oldest queued run, now marked running; None when nothing waits.
+    browser=True: only portal browser runs (the portal service); otherwise everything else (the worker)."""
+    kinds = Run.kind.in_(BROWSER_KINDS) if browser else Run.kind.not_in(BROWSER_KINDS)
     with system_session() as s:
-        for run in s.scalars(select(Run).where(Run.status == "queued").order_by(Run.id).limit(5)):
+        for run in s.scalars(select(Run).where(Run.status == "queued", kinds).order_by(Run.id).limit(5)):
             n = s.execute(update(Run).where(Run.id == run.id, Run.status == "queued")
                           .values(status="running", started_at=utcnow())).rowcount
             if n:
@@ -181,6 +197,9 @@ def execute(run_id: int, user_id: int, kind: str) -> None:
     try:
         if kind == "outreach":
             report = outreach(user_id, run_id, today)
+            ok = not report["errors"]
+        elif kind == "portals":
+            report = portals(user_id, run_id, today)
             ok = not report["errors"]
         elif kind == "document":
             with tenant_session(user_id) as s:
@@ -202,7 +221,7 @@ def execute(run_id: int, user_id: int, kind: str) -> None:
         report = {"error": msg}
         with tenant_session(user_id) as s:
             what = {"outreach": "Email drafting", "inbox": "Inbox check", "backfill": "Email history import",
-                    "document": "Writing the document"}.get(
+                    "document": "Writing the document", "portals": "Portal packs"}.get(
                 kind, f"{runner.SITE_NAME.get(kind, kind)} search")
             s.add(Notification(kind="error", ref_type="run", ref_id=run_id, text=f"{what} failed: {msg}"))
     with tenant_session(user_id) as s:
@@ -220,10 +239,11 @@ def work_queue(limit: int = 20) -> int:
     return n
 
 
-def recover_interrupted() -> int:
-    """A run left 'running' when the worker stopped will never finish: mark it failed."""
+def recover_interrupted(browser: bool = False) -> int:
+    """A run left 'running' when the worker (or the portal service) stopped will never finish: mark it failed."""
+    kinds = Run.kind.in_(BROWSER_KINDS) if browser else Run.kind.not_in(BROWSER_KINDS)
     with system_session() as s:
-        return s.execute(update(Run).where(Run.status == "running")
+        return s.execute(update(Run).where(Run.status == "running", kinds)
                          .values(status="failed", ok=False, finished_at=utcnow(),
                                  report={"error": "the worker stopped during this run"})).rowcount
 

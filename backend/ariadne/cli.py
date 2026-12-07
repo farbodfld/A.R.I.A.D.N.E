@@ -15,6 +15,7 @@ def main(argv: list[str] | None = None) -> int:
     api.add_argument("--port", type=int, default=8000)
     sub.add_parser("worker", help="run the scheduler worker")
     sub.add_parser("bot", help="run the Telegram bot")
+    sub.add_parser("portal-browser", help="run the portal browser service (option A)")
     sub.add_parser("gen-key", help="print a new encryption key for ARIADNE_SECRET_KEYS")
     disc = sub.add_parser("discover", help="queue and run a search now for one user (by email)")
     disc.add_argument("email")
@@ -53,6 +54,9 @@ def main(argv: list[str] | None = None) -> int:
         with tenant_session(uid) as s:
             runs.request(s, kinds)
         print(f"carried out {runs.work_queue()} run(s); see the web app for the results")
+    elif args.cmd == "portal-browser":
+        from ariadne.portal.service import serve
+        serve()
     elif args.cmd == "bot":
         from ariadne.bot.main import run
         run()

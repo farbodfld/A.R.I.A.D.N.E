@@ -54,6 +54,20 @@ services:
       api:
         condition: service_healthy
 
+  portal:                     # option A: the portal browser window (see README, Portals)
+    <<: *backend
+    build:
+      context: ./backend
+      target: portal
+    init: true
+    shm_size: 512m
+    command: ["ariadne", "portal-browser"]
+    ports:
+      - "127.0.0.1:6080:6080"   # open http://localhost:6080/vnc.html to see and use the window
+    depends_on:
+      api:
+        condition: service_healthy
+
   bot:
     <<: *backend
     command: ["ariadne", "bot"]

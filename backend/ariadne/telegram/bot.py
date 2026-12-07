@@ -33,14 +33,22 @@ COMMANDS = [("drafts", "Review drafts, category by category"), ("status", "Posit
             ("tasks", "Things only you can do"), ("show", "Show a draft: /show 27"),
             ("away", "Send everything here while you are away"), ("back", "Back at the computer: web app again"),
             ("backfill", "Import past PhD email: /backfill 2026-09-01"),
+            ("portals", "Portal packs ready and to choose"), ("done", "Record a portal Submit: /done 301 REF123"),
+            ("skip", "Not applying through this portal: /skip 301"),
             ("cancel", "Cancel an edit"), ("unlink", "Unlink this chat from ARIADNE"), ("help", "Help")]
 HELP = ("I am ARIADNE. I show you every email before it is sent: ✅ Approve sends it, ✏️ Edit changes it, ❌ Deny drops it.\n"
         "To change a draft, press Edit and send the new email (starting with Dear) or say what to change, "
         "e.g. \"make it shorter\". You can also Reply to a draft's message.\n\n"
         "/drafts review drafts\n/show 27 show draft 27 (or just send #27)\n/status where things stand\n/tasks your tasks\n"
         "/away I am away: send everything here\n/back I am at the computer again\n/backfill 2026-09-01 import past PhD email "
-        "from that date (no replies are drafted for it)\n/cancel cancel an edit\n/unlink unlink this chat")
+        "from that date (no replies are drafted for it)\n/portals portal packs\n/done 301 REF123 record that you pressed "
+        "Submit\n/skip 301 not applying through that portal\n/cancel cancel an edit\n/unlink unlink this chat")
 OPEN = service.OPEN
+
+
+def uid_of(s) -> int:
+    from ariadne.db.tenancy import current_tenant
+    return current_tenant(s)
 
 
 def _rows(d: Draft):
@@ -243,6 +251,133 @@ class Bot:
                 log.exception("flush failed for a user")
         return n
 
+    # ------------------------------------------------------------------ portals (copied from phd-assistant, adapted)
+    def show_pack(self, s, chat: int, p: Position, prefix: str = ""):
+        """The portal card: what the application needs, and how to start it in the user's portal option."""
+        from ariadne.portal.queue import state
+        from ariadne.portal.run import how_to_start
+        pa = state(s, p.id)
+        d = (pa.pack if pa else None) or {}
+        dl = d.get("deadline") or {}
+        days = dl.get("days_left")
+        when = (dl.get("date") or "rolling") + (f" ({days} days left)" + (" ⚠️" if days <= 3 else "") if days is not None else "")
+        head = [bold(f"🗂 Portal #{p.id}"), esc(p.title), esc(f"University: {p.university or ''}")]
+        if p.supervisor_contact:
+            head.append(esc(f"Supervisor: {p.supervisor_contact}"))
+        head.append(esc(f"Deadline: {when} · score {p.score}"))
+        cap = d.get("programme_cap")
+        if cap:
+            done = ", ".join(f"#{i}" for i in cap["submitted"]) or "none"
+            head.append(esc(f"Programme cap: {cap['name']}, at most {cap['max']}. Submitted: {done}")
+                        + (" ⛔️ full" if cap["full"] else ""))
+        hist = d.get("contact_history") or []
+        if hist:
+            last = hist[-1]
+            head.append(esc(f"Last contact: {last['date']} {'their reply' if last['direction'] == 'in' else 'our email'}: "
+                            f"{last['about'][:120]}"))
+        files = ", ".join(f["file"].split("/")[-1] for f in d.get("files") or []) or "none"
+        head.append(esc(f"Files in the pack: {files}"))
+        if p.link:
+            head.append(esc(f"🔗 Advert: {p.link}"))
+        head += [esc(f"⚠️ {i}") for i in (pa.issues if pa else []) or []]
+        head.append(esc("To start: " + how_to_start(s, p.id)))
+        head.append(esc(f"After Submit, send: /done {p.id} <reference>"))
+        rows = [[("📎 Pack", f"pf:{p.id}"), ("⏭ Not applying", f"px:{p.id}")]]
+        self.say(chat, (prefix + "\n\n" if prefix else "") + "\n".join(head), rows, s)
+
+    def present_portals(self, s, chat: int):
+        from ariadne.portal.queue import candidates, packed
+        today = self.today(s)
+        ready, picks = packed(s, today), candidates(s, today)
+        if not ready and not picks:
+            self.tell(chat, "✅ No portal is waiting.")
+            return
+        self.say(chat, bold(f"🗂 Portals: {len(ready)} ready") + "\n" +
+                 esc("You press Submit yourself, then send /done <number> <reference> here."))
+        for p in ready:
+            self.show_pack(s, chat, p)
+        if picks:
+            lines = [bold(f"📦 Other portals ({len(picks)}, by deadline):")]
+            for p in picks[:10]:
+                when = p.deadline_date.isoformat() if p.deadline_date else "rolling"
+                lines.append(esc(f"#{p.id} · {when} · score {p.score} · {p.title[:70]} ({(p.university or '')[:30]})"))
+            lines.append(esc("Press one to prepare its pack (no cost)."))
+            rows, row = [], []
+            for p in picks[:10]:
+                row.append((f"📦 #{p.id}", f"pp:{p.id}"))
+                if len(row) == 3:
+                    rows.append(row)
+                    row = []
+            if row:
+                rows.append(row)
+            self.say(chat, "\n".join(lines), rows, s)
+
+    def portal_done(self, s, chat: int, pid: int, reference: str | None = None):
+        from ariadne.portal.submitted import ingest, record_submission
+        p = s.get(Position, pid)
+        if p is None:
+            self.tell(chat, f"Position #{pid} was not found.")
+            return
+        if p.portal_done:                         # already recorded: only bring in files added since
+            sub = ingest(s, self.store(), p, self.today(s))
+            s.commit()
+            got = f"New files recorded: {', '.join(sub.files)}" if sub.files else "No new file in the submitted folder."
+            self.tell(chat, f"#{pid} is already recorded as submitted. {got}" + "".join(f"\n⚠️ {i}" for i in sub.issues))
+            return
+        sub = record_submission(s, self.store(), p, self.today(s), reference)
+        s.commit()
+        ref = reference or sub.manifest.get("reference")
+        msg = f"✅ Recorded: #{pid} submitted" + (f" (reference {ref})" if ref else "") + "."
+        if sub.files:
+            msg += f"\n📁 Submitted files stored: {', '.join(sub.files)}"
+        if sub.manifest.get("referees"):
+            msg += f"\nReferees: {', '.join(sub.manifest['referees'])}"
+        if sub.closed:
+            msg += f"\nThe programme cap is reached; closed: {', '.join('#' + str(i) for i in sub.closed)}"
+        msg += "".join(f"\n⚠️ {i}" for i in sub.issues)
+        self.tell(chat, msg)
+
+    def portal_skip(self, s, chat: int, pid: int):
+        from ariadne.portal.pack import remove_copies
+        from ariadne.portal.queue import skip
+        p = s.get(Position, pid)
+        if p is None:
+            self.tell(chat, f"Position #{pid} was not found.")
+            return
+        skip(s, p, self.today(s))
+        s.commit()
+        remove_copies(uid_of(s), pid)
+        self.tell(chat, f"⏭ OK, no more pack or reminders for portal #{pid}.")
+
+    def portal_action(self, s, chat: int, action: str, pid: int):
+        from ariadne.portal.queue import state
+        p = s.get(Position, pid)
+        if p is None:
+            self.tell(chat, "That position was not found.")
+            return
+        pa = state(s, pid)
+        if action == "pp":
+            if pa and pa.status == "packed":
+                self.show_pack(s, chat, p)
+                return
+            from ariadne.portal.run import prepare
+            prepare(s, self.store(), p, self.today(s))
+            s.commit()
+            self.show_pack(s, chat, p, prefix=bold("✅ Pack ready:"))
+        elif action == "pf":
+            from ariadne.portal.pack import JSON_NAME, PACK_NAME
+            from pathlib import Path
+            sent = 0
+            folder = Path(pa.folder) if pa and pa.folder else None
+            for name in (PACK_NAME, JSON_NAME):
+                f = folder / name if folder else None
+                if f and f.exists():
+                    self.api.send_file(chat, f"{pid}_{name}", f.read_bytes(), caption=f"#{pid} · {name}")
+                    sent += 1
+            self.tell(chat, f"📎 Sent {sent} file(s)." if sent else "No pack found. Prepare the pack first.")
+        elif action == "px":
+            self.portal_skip(s, chat, pid)
+
     # ------------------------------------------------------------------ actions
     def _callback(self, s, chat: int, uid: int, data: str):
         action, _, ref = data.partition(":")
@@ -277,6 +412,9 @@ class Bot:
                     results.append(f"⚠️ draft #{d.id}: {type(exc).__name__}")
             self.tell(chat, "\n".join(results) or "No draft was waiting.")
             self.finish_stage(s, chat, uid, ref)
+            return
+        if action in ("pp", "pf", "px") and ref.isdigit():
+            self.portal_action(s, chat, action, int(ref))
             return
         d = s.get(Draft, int(ref)) if ref.isdigit() else None       # another user's draft is never found
         if d is None:
@@ -456,6 +594,18 @@ class Bot:
                 _runs.request(s, ["backfill"], params={"since": since.isoformat()})
                 s.commit()
                 self.tell(chat, f"⏳ Importing PhD email since {since}. I will tell you when it is done.")
+            elif cmd == "/portals":
+                self.present_portals(s, chat)
+            elif cmd in ("/done", "/skip"):
+                parts = arg.split()
+                ref = parts[0].lstrip("#") if parts else ""
+                if not ref.isdigit():
+                    self.tell(chat, "For example: /done 301 ABC123  or  /skip 301")
+                    return
+                if cmd == "/done":
+                    self.portal_done(s, chat, int(ref), " ".join(parts[1:]) or None)
+                else:
+                    self.portal_skip(s, chat, int(ref))
             elif cmd in ("/away", "/back"):
                 self.set_away(s, chat, cmd == "/away")
             elif cmd == "/unlink":

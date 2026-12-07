@@ -338,7 +338,8 @@ def test_menu_lists_every_command():
 
     api = MenuAPI()
     Bot(api).setup_menu()
-    assert [c for c, _ in api.commands] == ["drafts", "status", "tasks", "show", "away", "back", "backfill", "cancel", "unlink", "help"]
+    assert [c for c, _ in api.commands] == ["drafts", "status", "tasks", "show", "away", "back", "backfill", "portals", "done", "skip",
+                                               "cancel", "unlink", "help"]
     assert all(d for _, d in COMMANDS)
 
 
@@ -392,3 +393,38 @@ def test_written_statement_is_sent_as_a_file_and_a_reply_to_it_revises_it(make_u
     d = draft(uid, did)
     assert d.attachments[0]["name"] == "Ada_Lovelace_Personal_Statement_v2.pdf" and "Dear Dr Smith" in d.body
     assert files[-1][0] == "Ada_Lovelace_Personal_Statement_v2.pdf"
+
+
+def test_portals_card_pack_done_skip(make_user, bot):
+    """Copied from phd-assistant test_bot_portal_card_files_done_skip; adapted: English, files sent from memory."""
+    from datetime import timedelta
+    from ariadne.portal.pack import SUBMITTED_DIR, position_dir
+    from ariadne.portal.queue import packed, state
+    sent_files = []
+    bot.api.send_file = lambda chat, name, data, caption="": sent_files.append(name) or 99
+    bot.holder["llm"] = None
+    uid = make_account(make_user)
+    with tenant_session(uid) as s:
+        p = _pos(s, apply_method="Portal", deadline_date=TODAY + timedelta(days=15))
+        q = _pos(s, title="second", apply_method="Portal", deadline_date=TODAY + timedelta(days=16))
+        s.commit()
+        pid, qid = p.id, q.id
+    bot.handle(_msg("/portals"))
+    assert f"#{pid}" in bot.api.sent[-1][1] and bot.api.sent[-1][2][0][0] == (f"📦 #{pid}", f"pp:{pid}")
+    bot.handle(_cb(f"pp:{pid}"))                                     # the pack is built, no model
+    assert "Pack ready" in bot.api.sent[-1][1] and "Fill with ARIADNE" in bot.api.sent[-1][1]
+    assert bot.api.sent[-1][2][0] == [("📎 Pack", f"pf:{pid}"), ("⏭ Not applying", f"px:{pid}")]
+    bot.handle(_cb(f"pf:{pid}"))
+    assert sent_files == [f"{pid}_Portal_Pack.md", f"{pid}_portal_pack.json"]
+    bot.handle(_msg(f"/done {pid} ABC123"))
+    assert "submitted (reference ABC123)" in bot.api.sent[-1][1]
+    sub = position_dir(uid, pid) / SUBMITTED_DIR
+    sub.mkdir(parents=True)
+    (sub / "Proposal.pdf").write_bytes(b"%PDF-1.4 x")
+    bot.handle(_msg(f"/done {pid}"))                                 # again later: only the new files
+    assert "already recorded" in bot.api.sent[-1][1] and "Proposal.pdf" in bot.api.sent[-1][1]
+    bot.handle(_msg(f"/skip {qid}"))
+    with tenant_session(uid) as s:
+        assert state(s, qid).status == "skipped" and packed(s, TODAY) == [] and state(s, pid).reference == "ABC123"
+    bot.handle(_msg("/done"))
+    assert "/done 301" in bot.api.sent[-1][1]
