@@ -339,7 +339,7 @@ def test_menu_lists_every_command():
     api = MenuAPI()
     Bot(api).setup_menu()
     assert [c for c, _ in api.commands] == ["drafts", "status", "tasks", "show", "away", "back", "backfill", "portals", "done", "skip",
-                                               "cancel", "unlink", "help"]
+                                               "resume", "newchat", "cancel", "unlink", "help"]
     assert all(d for _, d in COMMANDS)
 
 

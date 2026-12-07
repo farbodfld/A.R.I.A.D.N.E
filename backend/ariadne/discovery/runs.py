@@ -17,8 +17,10 @@ from ariadne.discovery import runner
 
 log = logging.getLogger(__name__)
 ACTIVE = ("queued", "running")
-KINDS = runner.SOURCES + ("outreach", "inbox", "backfill", "document", "portals", "portal_fill")
-DAILY_CHAIN = ("inbox", "jobsac", "findaphd", "outreach", "portals")   # carried out in this order (queue order)
+KINDS = runner.SOURCES + ("outreach", "inbox", "backfill", "document", "portals", "portal_fill", "housekeeping", "first_email")
+DAILY_CHAIN = ("inbox", "jobsac", "findaphd", "outreach", "portals", "housekeeping")   # in this order (queue order)
+# When a step of the daily chain fails, the steps after it are not carried out ("halted") until the user resumes
+# (after a fix: an API key, the budget, Gmail...). Copied idea: phd-assistant run_chain / pipeline:halt.
 BROWSER_KINDS = ("portal_fill",)      # claimed only by the portal browser service (option A), never by the worker
 BACKFILL_DAYS = 120                                          # history imported when Gmail is first connected
 
@@ -36,7 +38,7 @@ def request(s, kinds: list[str], trigger: str = "user", run_on: date | None = No
         if kind not in KINDS:
             raise ValueError(f"unknown run kind {kind}")
         existing = next((r for r in s.scalars(select(Run).where(Run.kind == kind, Run.status.in_(ACTIVE)))
-                         if kind != "document" or (r.params or {}) == (params or {})), None)
+                         if kind not in ("document", "first_email") or (r.params or {}) == (params or {})), None)
         if existing:
             out.append(existing)
             continue
@@ -174,6 +176,88 @@ def portals(user_id: int, run_id: int, today: date) -> dict:
     return asdict(rep)
 
 
+def first_email(user_id: int, run_id: int, params: dict, today: date) -> dict:
+    """A first email for one position, asked for in the chat (the advert is read here, not in the API or bot)."""
+    from ariadne.core.storage import get_store
+    from ariadne.db.models import Position
+    from ariadne.discovery.fetch import HttpFetcher
+    from ariadne.outreach.gmail_sync import push_drafts
+    from ariadne.outreach.initial import draft_initial
+    llm, gmail = make_llm(user_id, run_id), make_gmail(user_id)
+    fetcher = make_fetcher("jobsac") or HttpFetcher()
+    try:
+        with tenant_session(user_id) as s:
+            p = s.get(Position, params["position_id"])
+            if p is None:
+                raise LookupError("The position no longer exists.")
+            p.outreach_note = None
+            d = draft_initial(s, p, llm, today, fetcher)
+            s.commit()
+            if d is None:
+                s.add(Notification(kind="report", ref_type="position", ref_id=p.id,
+                                   text=f"No first email for {p.title}: {p.outreach_note or 'see Your tasks'}"))
+                return {"draft": None, "errors": []}
+            if gmail is not None:
+                push_drafts(s, gmail, get_store())
+            return {"draft": d.id, "errors": []}
+    finally:
+        if hasattr(fetcher, "close"):
+            fetcher.close()
+
+
+def housekeeping(user_id: int, run_id: int, today: date) -> dict:
+    from ariadne.ops.housekeeping import run_housekeeping
+    with tenant_session(user_id) as s:
+        return run_housekeeping(s, today)
+
+
+WHAT = {"outreach": "Email drafting", "inbox": "Inbox check", "backfill": "Email history import",
+        "document": "Writing the document", "portals": "Portal packs", "housekeeping": "Tidying up and the daily summary",
+        "first_email": "Drafting the first email"}
+
+
+def what(kind: str) -> str:
+    return WHAT.get(kind) or f"{runner.SITE_NAME.get(kind, kind)} search"
+
+
+def halt_after(s, run: Run) -> list[Run]:
+    """A scheduled step failed: the later steps of the same day's chain wait (status halted)."""
+    if run.trigger not in ("schedule", "resume") or run.kind not in DAILY_CHAIN:
+        return []
+    later = DAILY_CHAIN[DAILY_CHAIN.index(run.kind) + 1:]
+    out = []
+    for r in s.scalars(select(Run).where(Run.status == "queued", Run.run_on == run.run_on, Run.kind.in_(later),
+                                         Run.trigger.in_(("schedule", "resume")))):
+        r.status, r.finished_at, r.report = "halted", utcnow(), {"halted_by": run.id}
+        out.append(r)
+    return out
+
+
+def halted(s, today: date) -> dict | None:
+    """Today's stopped chain: the step that failed and the steps waiting after it."""
+    waiting = list(s.scalars(select(Run).where(Run.status == "halted", Run.run_on == today).order_by(Run.id)))
+    if not waiting:
+        return None
+    failed = s.get(Run, (waiting[0].report or {}).get("halted_by") or 0)
+    return {"failed": failed.kind if failed else None, "error": (failed.report or {}).get("error") if failed else None,
+            "waiting": [r.kind for r in waiting]}
+
+
+def resume(s, today: date) -> list[Run]:
+    """Carry out today's stopped chain again from the step that failed."""
+    h = halted(s, today)
+    if h is None:
+        return []
+    kinds = ([h["failed"]] if h["failed"] else []) + h["waiting"]
+    for r in s.scalars(select(Run).where(Run.status == "halted", Run.run_on == today)):
+        r.status = "resumed"
+    out = []
+    for kind in [k for k in DAILY_CHAIN if k in kinds]:
+        params = {"slot": "morning"} if kind == "inbox" else None
+        out += request(s, [kind], trigger="resume", run_on=today, params=params)
+    return out
+
+
 def claim_next(browser: bool = False) -> tuple[int, int, str] | None:
     """(run id, user id, kind) of the oldest queued run, now marked running; None when nothing waits.
     browser=True: only portal browser runs (the portal service); otherwise everything else (the worker)."""
@@ -198,6 +282,14 @@ def execute(run_id: int, user_id: int, kind: str) -> None:
         if kind == "outreach":
             report = outreach(user_id, run_id, today)
             ok = not report["errors"]
+        elif kind == "first_email":
+            with tenant_session(user_id) as s:
+                params = dict(s.get(Run, run_id).params or {})
+            report = first_email(user_id, run_id, params, today)
+            ok = True
+        elif kind == "housekeeping":
+            report = housekeeping(user_id, run_id, today)
+            ok = True
         elif kind == "portals":
             report = portals(user_id, run_id, today)
             ok = not report["errors"]
@@ -216,14 +308,19 @@ def execute(run_id: int, user_id: int, kind: str) -> None:
             ok, report = not rep.errors, runner.report_json(rep)
     except Exception as exc:              # the run fails, the worker carries on
         log.exception("run %s (%s) failed", run_id, kind)
-        msg = str(exc) if isinstance(exc, runner.NotReady) or type(exc).__name__ == "MissingAPIKey" \
-            else f"{type(exc).__name__}"
+        msg = str(exc) if isinstance(exc, runner.NotReady) or type(exc).__name__ in (
+            "MissingAPIKey", "BudgetExceeded", "GmailAuthError") else f"{type(exc).__name__}"
+        if type(exc).__name__ == "BudgetExceeded":
+            msg += " (raise it in Set up ARIADNE, step 7, or wait until tomorrow)"
         report = {"error": msg}
         with tenant_session(user_id) as s:
-            what = {"outreach": "Email drafting", "inbox": "Inbox check", "backfill": "Email history import",
-                    "document": "Writing the document", "portals": "Portal packs"}.get(
-                kind, f"{runner.SITE_NAME.get(kind, kind)} search")
-            s.add(Notification(kind="error", ref_type="run", ref_id=run_id, text=f"{what} failed: {msg}"))
+            run = s.get(Run, run_id)
+            stopped = [r.kind for r in halt_after(s, run)]
+            text = f"{what(kind)} failed: {msg}"
+            if stopped:
+                text += (f"\n⛔ The rest of today's work is paused ({', '.join(what(k) for k in stopped)}). "
+                         f"After fixing it, press Resume on the dashboard or send /resume.")
+            s.add(Notification(kind="error", ref_type="run", ref_id=run_id, text=text))
     with tenant_session(user_id) as s:
         run = s.get(Run, run_id)
         run.status = "done" if report and "error" not in report else "failed"

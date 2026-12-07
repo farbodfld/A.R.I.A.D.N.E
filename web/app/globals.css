@@ -81,3 +81,10 @@ ul.mails { padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
 .mail-head { background: none; color: var(--fg); padding: 0; display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: baseline; text-align: left; }
 .cat-positive { background: #e8f3ea; color: var(--ok); } .cat-rejection { background: #fdecec; color: var(--error); }
 .cat-question, .cat-request_docs { background: #fff4e0; color: var(--warn); } .cat-auto_reply { background: #f0f0f3; color: var(--muted); }
+.chat { display: flex; flex-direction: column; gap: 0.6rem; margin: 1rem 0; }
+.bubble { max-width: 80%; padding: 0.5rem 0.8rem; border-radius: 10px; white-space: pre-wrap; }
+.bubble.user { align-self: flex-end; background: #e8f0fe; }
+.bubble.assistant { align-self: flex-start; background: #f4f4f6; }
+.bubble p { margin: 0.2rem 0; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 80px; margin: 0.6rem 0; }
+.bars span { flex: 1; background: #0b57d0; min-height: 1px; border-radius: 2px 2px 0 0; }

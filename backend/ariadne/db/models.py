@@ -410,3 +410,11 @@ class PortalApplication(UserOwned, TimestampMixin, Base):
     manifest: Mapped[dict | None] = mapped_column(JSON)                     # submitted.json from the session
     submitted_files: Mapped[list] = mapped_column(JSON, default=list)
     outcome: Mapped[str] = mapped_column(String(16), default="pending")     # pending | rejected | offer | withdrawn
+
+
+class ChatHistory(UserOwned, TimestampMixin, Base):
+    """The last turns of the user's conversation with the assistant (phd-assistant kept it in Meta chat:history)."""
+    __tablename__ = "chat_history"
+    __table_args__ = (UniqueConstraint("user_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    turns: Mapped[list] = mapped_column(JSON, default=list)

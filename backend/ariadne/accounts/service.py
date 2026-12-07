@@ -95,5 +95,16 @@ def delete_account(s: Session, user: User, password: str, store=None) -> None:
     uid = user.id
     if store is not None:
         store.delete_user(uid)
+    remove_local_files(uid)
     s.delete(user)
     s.flush()
+
+
+def remove_local_files(uid: int) -> None:
+    """Portal packs (decrypted copies), the option B kit and the portal browser profile of this user."""
+    import shutil
+
+    from ariadne.core.config import get_settings
+    st = get_settings()
+    for folder in (st.portals_dir / f"u{uid}", st.data_dir / "browser" / f"u{uid}"):
+        shutil.rmtree(folder, ignore_errors=True)

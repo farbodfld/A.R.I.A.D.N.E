@@ -1,8 +1,9 @@
 """Worker: carries out users' runs (queued from the web app, or by the daily schedule).
 
-Every POLL seconds: queue each user's daily discovery once their morning time has passed (in their own
-timezone), then carry out queued runs one at a time. The full daily chain (inbox, outreach, portals,
-housekeeping) is added in later phases.
+Every POLL seconds: queue each user's daily chain once their morning time has passed (in their own timezone:
+inbox, searches, outreach, portals, housekeeping) and their inbox checks, then carry out queued runs one at a
+time. A failed step of the chain halts the rest of that day's chain until the user resumes it. Portal browser
+runs (option A) are left to the portal service.
 """
 import logging
 import time

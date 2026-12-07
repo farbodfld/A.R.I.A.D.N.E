@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Resume } from "@/components/Resume";
 import Link from "next/link";
 import { api, ApiError, type Category, type Me, type Note, type Onboarding, type PositionSummary, type Settings, type Task } from "@/lib/api";
 import { TelegramLink } from "@/components/TelegramLink";
@@ -61,12 +62,14 @@ export function Dashboard() {
       <header className="topbar">
         <strong>ARIADNE</strong>
         <span>
-          {me.display_name} ({me.email}){" "}
+          {me.display_name} ({me.email}) · <Link href="/app/assistant">Assistant</Link> ·{" "}
+          <Link href="/app/settings">Account and costs</Link>{" "}
           <button className="link" onClick={logout}>
             Log out
           </button>
         </span>
       </header>
+      <Resume />
       <section className="card">
         <h1>Welcome, {me.display_name}</h1>
         <p>Mode: {MODE_TEXT[settings.mode]}</p>

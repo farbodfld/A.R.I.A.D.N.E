@@ -184,3 +184,10 @@ export type PortalOverview = {
   submitted: PortalItem[]; portals_folder: string; view_url: string;
 };
 export type PortalKit = { folder: string; portals_folder: string; instructions: string; skill: string };
+
+export type Halted = { failed: string | null; failed_label: string | null; error: string | null; waiting: string[]; waiting_labels: string[] } | null;
+export type Costs = {
+  today_usd: number; daily_budget_usd: number; last_days: number; total_usd: number; calls: number;
+  by_day: { date: string; usd: number }[]; by_task: { task: string; usd: number }[];
+};
+export type ChatReply = { answer: string; drafts: { id: number; subject: string; to: string; status: string }[]; packs: number[] };

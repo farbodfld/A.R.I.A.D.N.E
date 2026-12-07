@@ -47,3 +47,9 @@
   Tests: backend 299 (SQLite and PostgreSQL), web 33; build and typecheck pass. The page reading, filling, upload and guards were also checked in real Chrome against a test form.
   Not testable here: a real university portal, and the portal container's noVNC under Docker (first real use should be watched on the laptop).
 - Next: Phase 8, operations.
+- 2026-12-07: **Phase 8 done (operations).** Copied from phd-assistant and adapted: ops/housekeeping.py (close expired, never an application; pipeline summary over the whole table), the chain that halts at a failed step and resumes (worker.run_chain / pipeline:halt), and chat/agent.py (the assistant with tools), with their tests.
+  Adaptations: per user; the halt is runs with status "halted" for the day, resumed from the web (Resume) or /resume; the assistant answers in the user's language with the user's name, works on ARIADNE's services, queues anything that reads an advert (first_email and document runs), and its history is a new chat_history table (migration 0010); English.
+  New: housekeeping step at the end of the daily chain (also removes stale portal copies); clear failure messages for budget, API key and Gmail; cost report (today, 30 days by day and by task, in the user's timezone); export zip (data.json and decrypted files, no secrets); delete my data also removes portal packs and the browser profile; web Assistant page, Account and costs page (costs, export, delete), Resume banner; Telegram free text to the assistant, /resume, /newchat; README: assistant, daily summary and failures, costs, export and delete, updating, backups, logs.
+  Tests: backend 313 (SQLite and PostgreSQL), web 36; build and typecheck pass.
+  Not testable here: the assistant with the real model (needs Farbod's API key).
+- All 9 phases (0 to 8) are done. Next: run it on the laptop with real accounts (Docker, Gmail, Telegram, a first real search, a portal).

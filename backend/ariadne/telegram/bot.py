@@ -35,6 +35,7 @@ COMMANDS = [("drafts", "Review drafts, category by category"), ("status", "Posit
             ("backfill", "Import past PhD email: /backfill 2026-09-01"),
             ("portals", "Portal packs ready and to choose"), ("done", "Record a portal Submit: /done 301 REF123"),
             ("skip", "Not applying through this portal: /skip 301"),
+            ("resume", "Go on with today's work after a step failed"), ("newchat", "Start a new conversation"),
             ("cancel", "Cancel an edit"), ("unlink", "Unlink this chat from ARIADNE"), ("help", "Help")]
 HELP = ("I am ARIADNE. I show you every email before it is sent: ✅ Approve sends it, ✏️ Edit changes it, ❌ Deny drops it.\n"
         "To change a draft, press Edit and send the new email (starting with Dear) or say what to change, "
@@ -42,7 +43,9 @@ HELP = ("I am ARIADNE. I show you every email before it is sent: ✅ Approve sen
         "/drafts review drafts\n/show 27 show draft 27 (or just send #27)\n/status where things stand\n/tasks your tasks\n"
         "/away I am away: send everything here\n/back I am at the computer again\n/backfill 2026-09-01 import past PhD email "
         "from that date (no replies are drafted for it)\n/portals portal packs\n/done 301 REF123 record that you pressed "
-        "Submit\n/skip 301 not applying through that portal\n/cancel cancel an edit\n/unlink unlink this chat")
+        "Submit\n/skip 301 not applying through that portal\n/resume go on after a step failed\n/newchat start a new "
+        "conversation\n/cancel cancel an edit\n/unlink unlink this chat\n\nAnything else you write goes to the "
+        "assistant: ask about positions, emails and deadlines, or ask it to prepare things.")
 OPEN = service.OPEN
 
 
@@ -606,6 +609,16 @@ class Bot:
                     self.portal_done(s, chat, int(ref), " ".join(parts[1:]) or None)
                 else:
                     self.portal_skip(s, chat, int(ref))
+            elif cmd == "/resume":
+                from ariadne.discovery import runs as _runs
+                started = _runs.resume(s, self.today(s))
+                s.commit()
+                self.tell(chat, ("🔁 Going on with today's work: " + ", ".join(_runs.what(r.kind) for r in started))
+                          if started else "Nothing is paused today.")
+            elif cmd == "/newchat":
+                from ariadne.chat.agent import reset
+                reset(s)
+                self.tell(chat, "OK, a new conversation.")
             elif cmd in ("/away", "/back"):
                 self.set_away(s, chat, cmd == "/away")
             elif cmd == "/unlink":
@@ -627,11 +640,31 @@ class Bot:
                 s.commit()
                 self.tell(chat, "That draft is no longer waiting. Edit cancelled.")
                 return
-        if target is not None:
+        if target is not None:                  # a Reply to a draft (or its file) edits it
             self.apply_edit(s, chat, uid, target, text)
             return
-        self.tell(chat, "I can show and change drafts for now. Send /drafts to review them, or /help. "
-                        "(Free questions to the assistant arrive in a later version.)")
+        self.chat(s, chat, uid, text)
+
+    def chat(self, s, chat: int, uid: int, text: str, about_draft: int | None = None):
+        """Anything that is not a command or an edit goes to the assistant (copied from phd-assistant Bot.chat)."""
+        from ariadne.chat.agent import Agent
+        gmail = None
+        try:
+            gmail = self.gmail(uid)
+        except Exception:
+            pass
+        self.api.typing(chat)
+        agent = Agent(self.llm(uid), self.today(s), self.store(), gmail)
+        answer = agent.ask(s, text, about_draft)
+        self.tell(chat, answer)
+        for did in dict.fromkeys(agent.shown):
+            d = s.get(Draft, did)
+            if d is not None:
+                self.show_draft(s, chat, d)
+        for pid in dict.fromkeys(agent.packs):
+            p = s.get(Position, pid)
+            if p is not None:
+                self.show_pack(s, chat, p)
 
     # ------------------------------------------------------------------ loop
     def poll_once(self, timeout: int = 30):

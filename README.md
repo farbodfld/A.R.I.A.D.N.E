@@ -192,11 +192,54 @@ Each install has its own bot; nothing is shared with anyone.
 2. Put the token in `.env`: `ARIADNE_TELEGRAM_BOT_TOKEN=...`, then `docker compose up -d` again.
 3. In ARIADNE choose the **Telegram** or **Both** mode (setup step 7), press **Link Telegram**, and open the link it shows (or send `/start CODE` to your bot). The code works for 15 minutes.
 
-The bot answers only chats linked to an account on this install, and each chat only sees its own account. In **Both** mode, press **I am going away** on the dashboard (or send `/away` to the bot) and everything comes to Telegram until you press **I am back** (or `/back`). Commands: `/drafts`, `/show 27` (or `#27`), `/status`, `/tasks`, `/away`, `/back`, `/backfill 2026-09-01`, `/portals`, `/done 301 REF123`, `/skip 301`, `/cancel`, `/unlink`.
+The bot answers only chats linked to an account on this install, and each chat only sees its own account. In **Both** mode, press **I am going away** on the dashboard (or send `/away` to the bot) and everything comes to Telegram until you press **I am back** (or `/back`). Commands: `/drafts`, `/show 27` (or `#27`), `/status`, `/tasks`, `/away`, `/back`, `/backfill 2026-09-01`, `/portals`, `/done 301 REF123`, `/skip 301`, `/resume`, `/newchat`, `/cancel`, `/unlink`. Anything else you write goes to the assistant.
 
-### Coming in later phases
+### The assistant
 
-Backups, updates and deleting all your data (Phase 8).
+Open **Assistant** (top of the dashboard), or just write to the Telegram bot: anything that is not a command goes to the assistant. Ask about your positions, emails, deadlines and costs ("which deadlines are this week?", "what did Dr Smith say?"), or ask it to prepare things: a first email, a statement or proposal, a portal pack, a change to a draft, a supervisor address you found. It looks everything up in your own data and never guesses; counts come from the whole table, computed in code. **It never sends anything**: the drafts it prepares wait on Review emails for your Approve. **New conversation** (or `/newchat`) starts afresh. It uses the stronger model, so each question costs a little.
+
+### Daily summary and when a step fails
+
+Every morning, after the inbox, the searches, the emails and the portal packs, ARIADNE tidies up: positions whose deadline passed without an application are closed (never one you applied to, and their waiting drafts are dropped), stale portal copies are removed, and you get a summary of where every open position stands and which deadlines are within 7 days.
+
+If a step fails (for example the daily budget is used up, the API key was removed, or Gmail needs connecting again), the steps after it wait instead of running on a half finished state. The dashboard shows **Today's work is paused** with the reason. Fix it, then press **Resume** (or send `/resume`): ARIADNE goes on from the step that failed. The next morning everything runs afresh anyway.
+
+### Costs
+
+**Account and costs** shows what the model calls cost today against your daily budget, each day of the last 30 days, and by task. When the budget is reached, model calls stop until midnight in your timezone, and the step that needed one waits (see above). Change the budget in Set up ARIADNE, step 7. Screening adverts uses the cheaper model; emails, statements, proposals, portal filling and the assistant use the stronger one, so they cost more per call.
+
+### Export and delete your data
+
+On **Account and costs**:
+- **Download export** gives you one zip with every record ARIADNE keeps for you (`data.json`) and all your files, decrypted (`files/`). Your API key and tokens are not included.
+- **Delete everything** removes your account, every record, every stored file, your portal packs and the portal browser profile from this install. It cannot be undone. Also remove ARIADNE's access in your Google account's security settings (third party apps) and delete your bot in BotFather if you no longer need it.
+
+## Running it
+
+### Updating
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Database changes are applied automatically when the API starts. Your data in `data/` and in the database volume is kept.
+
+### Backups
+
+Back up three things:
+1. `data/secret.key` (or your `ARIADNE_SECRET_KEYS`): without it, nothing stored can be decrypted. Keep a copy somewhere safe, apart from the backups below.
+2. The database:
+   ```bash
+   docker compose exec -T db pg_dump -U ariadne ariadne > ariadne-$(date +%F).sql
+   ```
+3. The `data/` folder (encrypted files in `data/blobs/`, portal packs, the browser profile).
+
+To restore on a new machine: put back `data/` and your key, start only the database (`docker compose up -d db`), load the dump (`docker compose exec -T db psql -U ariadne ariadne < ariadne-YYYY-MM-DD.sql`), then `docker compose up -d`.
+
+### Logs and stopping
+
+`docker compose logs -f worker` (or `api`, `bot`, `portal`) shows what is happening. `docker compose stop` stops ARIADNE; `docker compose up -d` starts it again, and runs that were interrupted are marked as failed so they can run again.
 
 ## Deployment profiles
 
