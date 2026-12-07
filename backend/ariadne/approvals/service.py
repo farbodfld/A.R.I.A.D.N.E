@@ -5,15 +5,18 @@ one implementation. Nothing is sent without the user's Approve of this exact tex
 - a "missing ..." issue (e.g. the email says a file is attached that is not) blocks Approve;
 - an attachment whose document was deleted blocks Approve;
 - a reply found in the thread blocks a reminder (Phase 5 hook);
-- an approved draft is sent from its Gmail draft when one exists, so edits made in Gmail are kept.
+- an approved draft is sent from its Gmail draft when one exists, so edits made in Gmail are kept;
+- an instruction about an attached statement or proposal makes a new version of that document, which replaces
+  the old one on the email (phd-assistant Bot.revise_attached_doc); the email text is not changed.
 """
+import re
 from datetime import date
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ariadne.db.models import Draft, Position
+from ariadne.db.models import WRITTEN_KINDS, Document, Draft, Position
 from ariadne.knowledge.loader import build_context
 from ariadne.onboarding import profile as profile_svc
 from ariadne.onboarding import search as search_svc
@@ -118,13 +121,79 @@ def deny(s: Session, d: Draft, gmail, today: date, via: str = "web") -> str:
     return f"❌ draft #{d.id} denied. No new draft will be made for it by itself."
 
 
+DOC_WORDS = re.compile(r"\b(statements?|proposals?|cover letter|motivation letter|letter of application|"
+                       r"attached (file|document)|attachments?)\b", re.I)
+
+
+def written_attachments(s: Session, d: Draft) -> list[Document]:
+    """Statements and proposals on this email that ARIADNE wrote (so they can be revised)."""
+    out = []
+    for a in d.attachments or []:
+        if a.get("kind") in WRITTEN_KINDS:
+            doc = s.get(Document, a.get("document_id") or 0)
+            if doc is not None and doc.content:
+                out.append(doc)
+    return out
+
+
+def _doc_issues_dropped(issues: list, kind: str) -> list:
+    return [i for i in issues or [] if not str(i).startswith((f"{kind} v", f"missing {kind}", "missing attachment"))]
+
+
+def use_on_open_drafts(s: Session, p: Position, new: Document, gmail=None, store=None, issues: list[str] = ()) -> list[Draft]:
+    """A new version of a statement or proposal for this position replaces the earlier one on every open email of
+    the position; an email blocked because it needed this document gets it."""
+    changed = []
+    for d in s.scalars(select(Draft).where(Draft.status.in_(OPEN)).order_by(Draft.id)):
+        if p.id not in d.all_position_ids:
+            continue
+        has = any(a.get("kind") == new.kind for a in d.attachments or [])
+        needs = any(str(i).startswith(f"missing {new.kind}") or
+                    (str(i).startswith("missing attachment") and f"the {new.kind} is attached" in str(i))
+                    for i in d.issues or [])
+        if not (has or needs):
+            continue
+        d.attachments = [a for a in d.attachments or [] if a.get("kind") != new.kind] + [files.ref(new)]
+        d.issues = _doc_issues_dropped(d.issues, new.kind) + list(issues) + claimed_but_missing(d.body, d.attachments)
+        d.version += 1
+        if gmail is not None and store is not None and d.gmail_draft_id:
+            refresh_gmail_draft(s, d, gmail, store)
+        changed.append(d)
+    return changed
+
+
+def revise_attached(s: Session, d: Draft, instruction: str, llm, store, gmail=None, document_id: int | None = None):
+    """A new version of a statement or proposal on this email, after the applicant's instruction. -> Written"""
+    from ariadne.outreach.documents import revise_document
+    docs = written_attachments(s, d)
+    if document_id is not None:
+        docs = [x for x in docs if x.id == document_id]
+    if not docs:
+        raise ApprovalError("This email has no statement or proposal written by ARIADNE to change.")
+    if len(docs) > 1:                       # both attached: the one the instruction names
+        want = "proposal" if re.search(r"proposal", instruction, re.I) else "statement"
+        docs = [x for x in docs if x.kind == want] or docs[:1]
+    p = position_of(s, d)
+    if p is None or not d.position_id:
+        raise ApprovalError("This email is not linked to a position.")
+    w = revise_document(s, store, p, docs[0], llm, instruction)
+    use_on_open_drafts(s, p, w.pdf, gmail, store, w.issues)
+    s.commit()
+    return w
+
+
 def edit(s: Session, d: Draft, text: str, llm, gmail=None, store=None) -> Draft:
-    """A full new email (starting with a greeting) replaces the text; anything else is an instruction for the model."""
+    """A full new email (starting with a greeting) replaces the text; an instruction about an attached statement or
+    proposal makes a new version of it; anything else is an instruction for the model."""
     if d.status not in OPEN:
         raise ApprovalError(f"draft #{d.id} is already {d.status}.")
     text = (text or "").strip()
     if not text:
         raise ApprovalError("Write the new email, or say what to change.")
+    if not text.lower().startswith(("dear ", "hi ", "hello ")) and DOC_WORDS.search(text) and written_attachments(s, d):
+        from ariadne.core.storage import get_store
+        revise_attached(s, d, text, llm, store or get_store(), gmail)
+        return d
     prof = profile_svc.data_of(profile_svc.get(s))
     if text.lower().startswith(("dear ", "hi ", "hello ")):
         subject, body = d.subject, text

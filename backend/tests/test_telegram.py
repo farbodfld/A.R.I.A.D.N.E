@@ -365,3 +365,30 @@ def test_backfill_command_queues_an_import(make_user, bot):
     with tenant_session(uid) as s:
         r = s.scalars(select(Run)).one()
         assert r.kind == "backfill" and r.params == {"since": "2026-09-01"}
+
+
+def test_written_statement_is_sent_as_a_file_and_a_reply_to_it_revises_it(make_user, bot):
+    """Copied from phd-assistant test_instruction_about_attached_statement_makes_a_new_version."""
+    from ariadne.outreach import documents as wd
+    from ariadne.outreach.files import ref
+    files = []
+    bot.api.send_file = lambda chat, name, data, caption="": files.append((name, data[:5])) or 900 + len(files)
+    uid = make_account(make_user)
+    doc1 = wd.DocText(title="Personal statement", sections=[wd.Section(heading="", paragraphs=["First."])])
+    doc2 = wd.DocText(title="Personal statement", sections=[wd.Section(heading="", paragraphs=["Shorter."])])
+    bot.holder["llm"] = FakeLLM({"personal_statement": [doc1], "edit_document": [doc2]})
+    with tenant_session(uid) as s:
+        p = _pos(s)
+        w = wd.write_document(s, get_store(), p, "statement", bot.holder["llm"], "advert")
+        d = Draft(position_id=p.id, kind="reply", to="j.smith@leeds.ac.uk", subject="Re: x",
+                  body="Dear Dr Smith,\n\nMy statement is attached.\n\nBest regards,\nAda Lovelace",
+                  attachments=[ref(w.pdf)], notes=[], issues=[])
+        s.add(d)
+        s.commit()
+        did = d.id
+    bot.handle(_msg(f"#{did}"))
+    assert files == [("Ada_Lovelace_Personal_Statement_v1.pdf", b"%PDF-")]
+    bot.handle(_msg("make the statement shorter", reply_to=901))
+    d = draft(uid, did)
+    assert d.attachments[0]["name"] == "Ada_Lovelace_Personal_Statement_v2.pdf" and "Dear Dr Smith" in d.body
+    assert files[-1][0] == "Ada_Lovelace_Personal_Statement_v2.pdf"

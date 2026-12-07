@@ -24,6 +24,9 @@ TYPES = {  # signature -> (content type, extensions)
 }
 
 
+POSITION_KINDS = ("statement", "proposal", "template")
+
+
 class DocumentError(ValueError):
     pass
 
@@ -51,7 +54,8 @@ def _tenant(s: Session) -> int:
     return uid
 
 
-def add(s: Session, store: BlobStore, *, kind: str, filename: str, data: bytes, label: str = "") -> Document:
+def add(s: Session, store: BlobStore, *, kind: str, filename: str, data: bytes, label: str = "",
+        position_id: int | None = None) -> Document:
     uid = _tenant(s)
     if kind not in DOCUMENT_KINDS:
         raise DocumentError(f"kind must be one of {', '.join(DOCUMENT_KINDS)}")
@@ -62,11 +66,14 @@ def add(s: Session, store: BlobStore, *, kind: str, filename: str, data: bytes, 
         raise DocumentError(f"The file is larger than {get_settings().max_upload_mb} MB.")
     filename = clean_filename(filename)
     ctype = sniff(data, filename)
+    if position_id is None and kind in POSITION_KINDS:
+        raise DocumentError("Statements, proposals and templates belong to a position: add them on the position.")
     if kind == "cv":
         s.execute(update(Document).where(Document.kind == "cv").values(is_current=False))
     key = store.put(uid, data)
     doc = Document(kind=kind, label=(label or "").strip()[:200] or filename, filename=filename, content_type=ctype,
-                   size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), blob_key=key, is_current=True)
+                   size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), blob_key=key, is_current=True,
+                   position_id=position_id)
     s.add(doc)
     s.flush()
     return doc
@@ -109,5 +116,7 @@ def remove(s: Session, store: BlobStore, doc_id: int) -> None:
 
 
 def listing(s: Session) -> list[Document]:
+    """The user's general documents (statements, proposals and templates of a position are listed there)."""
     _tenant(s)
-    return list(s.scalars(select(Document).order_by(Document.kind, Document.id.desc())))
+    return list(s.scalars(select(Document).where(Document.position_id.is_(None))
+                          .order_by(Document.kind, Document.id.desc())))

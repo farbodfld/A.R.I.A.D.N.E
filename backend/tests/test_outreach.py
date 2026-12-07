@@ -242,17 +242,10 @@ def test_an_email_never_claims_an_attachment_that_is_missing(s):
     p = _pos(s)
     llm = FakeLLM({"initial_email": [_email(body=body, needs_transcripts=True)]})
     d = draft_initial(s, p, llm, TODAY)
-    assert "NOT available to attach" in llm.calls[0][1] and "transcripts" in llm.calls[0][1].split("NOT available")[1]
+    assert "Transcripts are NOT available to attach" in llm.calls[0][1]
     assert any(i.startswith("missing transcripts") for i in d.issues)
     assert any("transcript is attached" in i for i in d.issues)
     assert any("statement is attached" in i for i in d.issues)
-
-
-def test_statement_asked_by_the_advert_is_a_note_never_a_claim(s):
-    p = _pos(s)
-    d = draft_initial(s, p, FakeLLM({"initial_email": [_email(needs_statement=True)]}), TODAY)
-    assert [a["kind"] for a in d.attachments] == ["cv"]
-    assert any("asks for a statement" in n for n in d.notes)
 
 
 def test_meeting_suggested_by_the_advert_is_left_to_the_user(s):

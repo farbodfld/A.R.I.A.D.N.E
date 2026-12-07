@@ -143,16 +143,24 @@ def _prompt(s: Session, e: ParsedEmail, p: Position | None) -> str:
 
 
 def write_for_reply(s: Session, p: Position | None, kind: str, llm, notes: list[str], issues: list[str]) -> dict | None:
-    """A statement or proposal written for this project, as an attachment. Phase 6 replaces this."""
-    issues.append(f"missing {kind}: the reply says a {kind} is attached; ARIADNE does not write {kind}s yet. "
-                  f"Upload yours and edit the reply, or remove the sentence.")
-    return None
+    """A statement or proposal written for this project, as an attachment (shown to the user before Approve)."""
+    if not (p and llm):
+        issues.append(f"missing {kind}: the reply says a {kind} is attached, but the email is not linked to a "
+                      f"position. Upload yours on the position and edit the reply, or remove the sentence.")
+        return None
+    from ariadne.core.storage import get_store
+    from ariadne.outreach.advert import advert_text
+    from ariadne.outreach.documents import write_document
+    doc = write_document(s, get_store(), p, kind, llm, advert_text(p))
+    notes.extend(doc.notes)
+    issues.extend(doc.issues)
+    return doc.ref
 
 
 def reply_attachments(s: Session, p: Position | None, wanted: list[str], llm=None,
                       notes: list[str] | None = None, issues: list[str] | None = None) -> list[dict]:
-    """Real files for what a reply says is attached: the user's own documents, and (Phase 6) a statement or
-    proposal written for this project."""
+    """Real files for what a reply says is attached: the user's own documents, and a statement or proposal
+    written for this project."""
     notes = notes if notes is not None else []
     issues = issues if issues is not None else []
     out: list[dict] = []

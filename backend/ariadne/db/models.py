@@ -18,7 +18,9 @@ NON_TENANT_TABLES = {"users", "app_meta"}
 MODES = ("web", "telegram", "hybrid")
 PORTAL_FILL_MODES = ("browser", "claude_session")   # option A | option B (docs/PLAN.md section 4)
 SECRET_KINDS = ("anthropic_api_key", "gmail_oauth_client", "gmail_token", "gmail_oauth_state")
-DOCUMENT_KINDS = ("cv", "transcript", "certificate", "english_test", "writing_sample", "other")
+DOCUMENT_KINDS = ("cv", "transcript", "certificate", "english_test", "writing_sample", "other",
+                  "statement", "proposal", "template")   # the last three belong to one position
+WRITTEN_KINDS = ("statement", "proposal")
 SITES = ("findaphd", "jobsac")
 PROFILE_STATUS = ("empty", "draft", "confirmed")
 APPLY_METHODS = ("Email", "Portal", "Email + Portal")
@@ -112,6 +114,10 @@ class Document(UserOwned, TimestampMixin, Base):
     sha256: Mapped[str] = mapped_column(String(64))
     blob_key: Mapped[str] = mapped_column(String(32))
     is_current: Mapped[bool] = mapped_column(Boolean, default=True)   # the CV in use (one per user)
+    # Statements, proposals and university templates for one position (None: the user's general documents).
+    position_id: Mapped[int | None] = mapped_column(ForeignKey("positions.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int | None] = mapped_column(Integer)
+    content: Mapped[dict | None] = mapped_column(JSON)            # the text ARIADNE wrote (DocText), for revisions
 
 
 class Profile(UserOwned, TimestampMixin, Base):

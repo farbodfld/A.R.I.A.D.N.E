@@ -4,7 +4,7 @@ Copied from phd-assistant app/outreach/initial.py; adapted:
 - the applicant's own confirmed profile, name and uploaded files (CV, transcripts) instead of fixed facts and paths;
 - the minimum score is the user's setting (default 50); English notes;
 - outreach state on the position (outreach_note, grouped_into, contact_policy) instead of Meta keys;
-- statements and proposals for an enquiry are written in Phase 6: until then the email never claims them.
+- a statement or proposal the advert asks for is written for the project and attached (documents.py).
 The rules learned in phd-assistant are kept: 120 to 180 words, one or two pieces of real evidence, no stock
 phrases, no meeting requests, one email per supervisor, funding asked once per university, greeting checked
 against the address, nothing claimed as attached unless it is.
@@ -253,8 +253,8 @@ def draft_initial(s: Session, p: Position, llm, today: date, fetcher=None) -> Dr
     prof, prefs = _facts(s)
     have_transcripts = bool(files.transcripts(s))
     attach_note = ("Will be attached: CV" + (", degree transcripts (if the advert asks for them)" if have_transcripts else "")
-                   + ".\nNOT available to attach: a statement or proposal written for this project"
-                   + ("" if have_transcripts else ", transcripts") + ".\n")
+                   + ", a statement or proposal written for this project (only if the advert asks for one).\n"
+                   + ("" if have_transcripts else "Transcripts are NOT available to attach.\n"))
     prompt = (f"Recipient: {name or 'name unknown'} <{email}>\nContact policy in the advert: {policy}\n"
               f"{_context(s, [p], email, today)}\n{attach_note}\n{advert}\n\n"
               f"What we already know about this university or project (insights):\n{_insights(s, p)}")
@@ -273,13 +273,18 @@ def draft_initial(s: Session, p: Position, llm, today: date, fetcher=None) -> Dr
         s.add(Notification(kind="report", ref_type="position", ref_id=p.id,
                            text=f"⏭️ No first email for {p.title}: {e.skip_reason}"))
         return None
-    notes = list(e.notes)
+    notes, issues, attachments = list(e.notes), [], []
     for kind, wanted in (("statement", e.needs_statement), ("proposal", e.needs_proposal)):
-        if wanted:
-            notes.append(f"The advert asks for a {kind} with the enquiry. It is not attached: add your own, or wait "
-                         f"for ARIADNE's document writing.")
+        if not wanted:
+            continue
+        from ariadne.core.storage import get_store
+        from ariadne.outreach.documents import write_document
+        doc = write_document(s, get_store(), p, kind, llm, advert)
+        notes += doc.notes
+        issues += doc.issues
+        attachments.append(doc.ref)
     return _save(s, [p], name, email, e.subject, e.body, e.funding_question_added, e.advert_suggests_meeting,
-                 e.needs_transcripts, notes, [], [], today, {p.id: policy}, prof)
+                 e.needs_transcripts, notes, issues, attachments, today, {p.id: policy}, prof)
 
 
 def draft_group(s: Session, ps: list[Position], llm, today: date, fetcher=None) -> Draft | None:

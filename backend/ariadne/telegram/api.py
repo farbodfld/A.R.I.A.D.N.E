@@ -73,10 +73,13 @@ class TelegramAPI:
         """A file from disk. -> message_id"""
         from pathlib import Path
         path = Path(path)
+        return self.send_file(chat_id, path.name, path.read_bytes(), caption)
+
+    def send_file(self, chat_id: int, filename: str, data: bytes, caption: str = "") -> int:
+        """A file from memory (decrypted documents never touch the disk). -> message_id"""
         for attempt in range(3):
-            with path.open("rb") as fh:
-                r = self._http.post(self._base + "sendDocument", data={"chat_id": chat_id, "caption": caption[:1000]},
-                                    files={"document": (path.name, fh)})
+            r = self._http.post(self._base + "sendDocument", data={"chat_id": chat_id, "caption": caption[:1000]},
+                                files={"document": (filename, data)})
             data = r.json()
             if data.get("ok"):
                 return data["result"]["message_id"]

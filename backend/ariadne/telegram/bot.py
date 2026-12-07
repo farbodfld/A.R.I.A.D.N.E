@@ -129,6 +129,23 @@ class Bot:
             self.say(chat, body, _rows(d), s, d.id)
         else:
             self.say(chat, text, _rows(d), s, d.id)
+        self.send_written_docs(s, chat, d)
+
+    def send_written_docs(self, s, chat: int, d: Draft):
+        """Statements and proposals ARIADNE wrote for this email, sent as files to read before Approve (copied from
+        phd-assistant). A Reply to the file with an instruction about it makes a new version."""
+        from ariadne.approvals.service import written_attachments
+        from ariadne.onboarding import documents as docs
+        for doc in written_attachments(s, d):
+            try:
+                _, data = docs.read(s, self.store(), doc.id)
+                mid = self.api.send_file(chat, doc.filename, data, caption=f"#{d.id} · {doc.filename} (attached to this email)")
+            except Exception as exc:
+                log.warning("could not send %s: %s", doc.filename, exc)
+                continue
+            if mid:
+                s.add(TelegramMessage(chat_id=chat, message_id=mid, draft_id=d.id, has_buttons=False))
+        s.commit()
 
     def _close_buttons(self, s, chat: int, draft_id: int):
         for m in s.scalars(select(TelegramMessage).where(TelegramMessage.draft_id == draft_id,
@@ -289,7 +306,7 @@ class Bot:
             self.link(s).editing_draft_id = d.id
             s.commit()
             self.tell(chat, f"✏️ Editing draft #{d.id}: send the full new email (starting with Dear), or say what to "
-                            "change, e.g. \"make it shorter\".\n/cancel to stop")
+                            "change, e.g. \"make it shorter\" or \"make the statement more specific\".\n/cancel to stop")
 
     def apply_edit(self, s, chat: int, uid: int, d: Draft, text: str):
         gmail = None

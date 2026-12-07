@@ -35,3 +35,9 @@
   Tests: backend 262 (SQLite and PostgreSQL), web 29; build and typecheck pass.
   Not testable here: a real Gmail inbox (needs Farbod's own Google client).
 - Next: Phase 6, documents (statements and proposals).
+- 2026-12-07: **Phase 6 done (documents).** Copied from phd-assistant and adapted: outreach/documents.py (statement and proposal writing, Word and PDF with the same text, versions, JSON kept for revisions, revision after an instruction), SOP 30 (generalised), the statement and proposal parts of initial.py and inbox.py, the bot's revise attached document flow, and their tests.
+  Adaptations: documents are the user's encrypted files (kind statement / proposal / template, linked to the position, versioned) instead of a position folder; the user's own name and confirmed profile; AI writing ban removed (no reference drafts); English.
+  New: migration 0008 (documents.position_id, version, content); university templates per position (Word read as text, PDF and images sent to the model as they are), followed exactly; the user's own version uploaded on the position replaces ARIADNE's on open emails and unblocks replies waiting for it; "document" runs (the advert is read by the worker); API GET/POST /api/positions/{id}/documents, POST .../documents/write, POST .../documents/{doc}/revise; Telegram sends the written files with the email and a Reply to them makes a new version; web: Statements and proposals on the position, a note on Review emails; fpdf2 dependency.
+  Tests: backend 278 (SQLite and PostgreSQL), web 30; build and typecheck pass.
+  Not testable here: real model output quality (needs Farbod's API key).
+- Next: Phase 7, portals (option A and option B).

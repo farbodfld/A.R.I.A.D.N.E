@@ -122,13 +122,23 @@ ARIADNE reads your Gmail at your inbox times (setup step 7; by default 08:00, 14
 
 - Only PhD correspondence is kept: mail from or to a supervisor or admissions office of a position you track, or an academic address that Claude judges to be about a PhD. Newsletters, job alerts, events and your own university's IT mail are skipped without reaching the model.
 - Each new reply is read by Claude, which writes a one line summary, notes anything useful about the university or programme, and records tasks only you can do. A rejection or "position filled" closes the position; "apply through the portal" changes its apply method.
-- When a reply needs an answer, a reply draft (in the same thread, signed with your name) waits on **Review emails**. If you already answered from Gmail, no draft is made. If the reply asks for files (transcripts, certificates), they are attached from your documents; if one is missing, or it asks for a statement or proposal (Phase 6), the draft is blocked until you fix it.
+- When a reply needs an answer, a reply draft (in the same thread, signed with your name) waits on **Review emails**. If you already answered from Gmail, no draft is made. If the reply asks for files (transcripts, certificates), they are attached from your documents, and a statement or proposal is written for the project (see below); if a file is missing, the draft is blocked until you fix it.
 - Automatic replies ("I am away") are recorded but do not count as a reply.
 - The correspondence of each position is shown in its details on **Positions**.
 
 **Reminders.** When a supervisor has not replied, ARIADNE drafts a short follow-up in the same thread after your reminder spacing (default every 14 days), at most your maximum (default 4, never more). There is no reminder after any real reply, for positions below your minimum score, for expired deadlines, or for a project grouped into another one from the same supervisor. A denied reminder is not drafted again. Just before drafting, ARIADNE checks the thread in Gmail once more: if a reply was missed, it is recorded and the reminder is dropped. If the original thread cannot be found, you get a task instead of a fresh email.
 
 **Past email.** When you connect Gmail for the first time, ARIADNE imports your PhD email of the last 120 days (no replies are drafted for it), so reminders know who you already wrote to and who answered. To import from an earlier date, use **Import past email from** on **PhD email**, or send `/backfill 2026-09-01` to the bot.
+
+### Statements and proposals
+
+When an advert asks for a personal statement or a research proposal with the first email, or a supervisor asks for one in a reply, ARIADNE writes it for that project and attaches the PDF to the email. It uses only facts from your confirmed profile and follows the advert's length limit (otherwise 600 to 900 words for a statement, 1000 to 1500 for a proposal). Each document is kept with its position as Word (to edit) and PDF (to send), versioned v1, v2 and so on.
+
+- **Read it before Approve.** The file is linked on **Review emails**, and in Telegram it is sent with the email.
+- **Ask for changes.** Press **Edit** and say what to change, e.g. "make the statement shorter" (in Telegram, Reply to the file or the email). A new version replaces the old one on the email; the email text stays as it is.
+- **Use your own.** On the position (Positions, then the position's details, **Statements and proposals**) you can upload your own statement or proposal. It replaces ARIADNE's version on emails of that position waiting for review, and unblocks a reply that was waiting for it.
+- **University templates.** If the university has its own form or template, upload it there as **University template** (PDF or Word). Documents for that position then follow its sections, questions and word limits.
+- You can also press **Write a statement** or **Write a proposal** on any position.
 
 ### Telegram bot (optional)
 
@@ -142,7 +152,7 @@ The bot answers only chats linked to an account on this install, and each chat o
 
 ### Coming in later phases
 
-Statements and proposals (Phase 6), portal filling and the option B setup (Phase 7), backups, updates and deleting all your data (Phase 8).
+Portal filling and the option B setup (Phase 7), backups, updates and deleting all your data (Phase 8).
 
 ## Deployment profiles
 

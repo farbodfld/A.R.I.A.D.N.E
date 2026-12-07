@@ -17,7 +17,7 @@ from ariadne.discovery import runner
 
 log = logging.getLogger(__name__)
 ACTIVE = ("queued", "running")
-KINDS = runner.SOURCES + ("outreach", "inbox", "backfill")
+KINDS = runner.SOURCES + ("outreach", "inbox", "backfill", "document")
 DAILY_CHAIN = ("inbox", "jobsac", "findaphd", "outreach")     # carried out in this order (queue order)
 BACKFILL_DAYS = 120                                          # history imported when Gmail is first connected
 
@@ -28,12 +28,14 @@ def local_today(tz: str, now: datetime | None = None) -> date:
 
 def request(s, kinds: list[str], trigger: str = "user", run_on: date | None = None,
             params: dict | None = None) -> list[Run]:
-    """Queue runs in the user's tenant session; an already queued or running run of a kind is reused."""
+    """Queue runs in the user's tenant session; an already queued or running run of a kind is reused (a document
+    run only when it is for the same document)."""
     out = []
     for kind in kinds:
         if kind not in KINDS:
             raise ValueError(f"unknown run kind {kind}")
-        existing = s.scalar(select(Run).where(Run.kind == kind, Run.status.in_(ACTIVE)))
+        existing = next((r for r in s.scalars(select(Run).where(Run.kind == kind, Run.status.in_(ACTIVE)))
+                         if kind != "document" or (r.params or {}) == (params or {})), None)
         if existing:
             out.append(existing)
             continue
@@ -127,6 +129,37 @@ def backfill(user_id: int, run_id: int, params: dict, today: date) -> dict:
     return asdict(rep)
 
 
+def document(user_id: int, run_id: int, params: dict, today: date) -> dict:
+    """Write a statement or proposal for one position (the advert is read here, not in the API). The new version
+    replaces the earlier one on open emails of the position."""
+    from ariadne.approvals.service import use_on_open_drafts
+    from ariadne.core.storage import get_store
+    from ariadne.db.models import Position
+    from ariadne.outreach.advert import advert_text
+    from ariadne.outreach.documents import KINDS as DOC_KINDS, write_document
+    from ariadne.discovery.fetch import HttpFetcher
+    llm, gmail, store = make_llm(user_id, run_id), make_gmail(user_id), get_store()
+    with tenant_session(user_id) as s:
+        p = s.get(Position, params["position_id"])
+        if p is None:
+            raise LookupError("The position no longer exists.")
+        fetcher = make_fetcher("jobsac") or HttpFetcher()
+        try:
+            advert = advert_text(p, fetcher)
+        finally:
+            if hasattr(fetcher, "close"):
+                fetcher.close()
+        w = write_document(s, store, p, params["kind"], llm, advert)
+        changed = use_on_open_drafts(s, p, w.pdf, gmail, store, w.issues)
+        label = DOC_KINDS[params["kind"]][2]
+        s.add(Notification(kind="report", ref_type="position", ref_id=p.id,
+                           text=f"📝 {label} v{w.pdf.version} written for {p.title}."
+                                + (f" It replaced the earlier version on {len(changed)} email(s) waiting for review."
+                                   if changed else "") + "".join(f"\n• {n}" for n in w.notes)
+                                + "".join(f"\n⚠️ {i}" for i in w.issues)))
+        return {"document_id": w.pdf.id, "version": w.pdf.version, "drafts": [d.id for d in changed], "errors": []}
+
+
 def claim_next() -> tuple[int, int, str] | None:
     """(run id, user id, kind) of the oldest queued run, now marked running; None when nothing waits."""
     with system_session() as s:
@@ -149,6 +182,11 @@ def execute(run_id: int, user_id: int, kind: str) -> None:
         if kind == "outreach":
             report = outreach(user_id, run_id, today)
             ok = not report["errors"]
+        elif kind == "document":
+            with tenant_session(user_id) as s:
+                params = dict(s.get(Run, run_id).params or {})
+            report = document(user_id, run_id, params, today)
+            ok = True
         elif kind in ("inbox", "backfill"):
             with tenant_session(user_id) as s:
                 params = dict(s.get(Run, run_id).params or {})
@@ -163,7 +201,8 @@ def execute(run_id: int, user_id: int, kind: str) -> None:
             else f"{type(exc).__name__}"
         report = {"error": msg}
         with tenant_session(user_id) as s:
-            what = {"outreach": "Email drafting", "inbox": "Inbox check", "backfill": "Email history import"}.get(
+            what = {"outreach": "Email drafting", "inbox": "Inbox check", "backfill": "Email history import",
+                    "document": "Writing the document"}.get(
                 kind, f"{runner.SITE_NAME.get(kind, kind)} search")
             s.add(Notification(kind="error", ref_type="run", ref_id=run_id, text=f"{what} failed: {msg}"))
     with tenant_session(user_id) as s:

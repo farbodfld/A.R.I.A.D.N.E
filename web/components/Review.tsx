@@ -48,6 +48,12 @@ function DraftCard({ d, onDone }: { d: DraftItem; onDone: () => void }) {
           )) : "nothing"}
         </dd>
       </dl>
+      {x.attachments.some((a) => a.kind === "statement" || a.kind === "proposal") && (
+        <p className="hint">
+          Read the attached statement or proposal before approving. To change it, press Edit and say what to change
+          (e.g. "make the statement shorter"): a new version replaces it on this email.
+        </p>
+      )}
       {x.notes.length > 0 && <ul className="notes">{x.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
       {x.issues.length > 0 && <ul className="issues">{x.issues.map((n, i) => <li key={i}>⚠️ {n}</li>)}</ul>}
       {x.blocked && <p className="error">⛔ {x.blocked}</p>}
@@ -55,7 +61,7 @@ function DraftCard({ d, onDone }: { d: DraftItem; onDone: () => void }) {
       {editing && (
         <div className="edit">
           <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)}
-            placeholder={'Write the full new email (starting with "Dear"), or say what to change, e.g. "make it shorter".'} />
+            placeholder={'Write the full new email (starting with "Dear"), or say what to change, e.g. "make it shorter" or "make the statement more specific".'} />
           <div className="row">
             <button onClick={() => act("edit", { text })} disabled={busy || !text.trim()}>{busy ? "Working..." : "Apply"}</button>
             <button className="secondary" onClick={() => setEditing(false)}>Cancel</button>

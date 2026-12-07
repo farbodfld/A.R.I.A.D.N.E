@@ -165,3 +165,8 @@ export type Mail = {
   sent_at: string; category: string | null; summary: string | null; position_id: number | null;
   position_title: string | null; thread_id: string; body: string;
 };
+
+export type PositionDocument = {
+  id: number; kind: "statement" | "proposal" | "template"; label: string; filename: string; content_type: string;
+  size_bytes: number; version: number | null; revisable: boolean; created_at: string | null;
+};

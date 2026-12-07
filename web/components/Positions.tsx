@@ -7,6 +7,7 @@ import {
   api, ApiError, type Excluded, type Mail, type Position, type PositionDetail, type PositionSummary, type RunInfo,
 } from "@/lib/api";
 import { MailItem } from "@/components/Inbox";
+import { PositionDocuments } from "@/components/PositionDocuments";
 import { band, daysLeft, FUNDING_LABEL, SITE, statusHistory } from "@/lib/positions";
 
 type Tab = "open" | "closed" | "excluded";
@@ -187,6 +188,7 @@ export function Positions() {
                   <ul className="plain mails">{mails.map((m) => <MailItem key={m.id} m={m} />)}</ul>
                 </details>
               )}
+              <PositionDocuments key={detail.id} pid={detail.id} />
               <details>
                 <summary>History</summary>
                 <ul className="plain">{statusHistory(detail.status).map((h, i) => <li key={i}><span className="hint">{h.date}</span> {h.text}</li>)}</ul>
