@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ariadne.accounts import settings as user_settings
 from ariadne.api.deps import tenant_db
 from ariadne.db.models import ExcludedPosition, Notification, Position, Run
-from ariadne.discovery import runs
+from ariadne.discovery import runner, runs
 from ariadne.discovery.pipeline import forget_skipped
 
 router = APIRouter(prefix="/api", tags=["positions"])
@@ -146,7 +146,7 @@ def run_history(s: Session = Depends(tenant_db)):
              "created_at": r.created_at, "started_at": r.started_at, "finished_at": r.finished_at,
              "added": (r.report or {}).get("added"), "errors": ((r.report or {}).get("errors") or [])[:5],
              "error": (r.report or {}).get("error")}
-            for r in s.scalars(select(Run).order_by(Run.id.desc()).limit(20))]
+            for r in s.scalars(select(Run).where(Run.kind.in_(runner.SOURCES)).order_by(Run.id.desc()).limit(20))]
 
 
 @router.post("/discovery/rescreen-skipped")

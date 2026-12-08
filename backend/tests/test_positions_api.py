@@ -80,3 +80,15 @@ def test_notifications(client):
     assert n[0]["text"].startswith("FindAPhD") and n[0]["read"] is False
     assert client.post("/api/notifications/read").status_code == 204
     assert client.get("/api/notifications").json()[0]["read"] is True
+
+
+def test_run_history_lists_only_searches(client):
+    """The Positions page shows the newest of these as "Last search": inbox, outreach or portal runs must not
+    take its place (found while filming the demo)."""
+    from ariadne.db.models import Run
+    with tenant_session(client.uid) as s:
+        s.add_all([Run(kind="findaphd", status="done", trigger="schedule", report={"added": 2, "errors": []}),
+                   Run(kind="outreach", status="done", trigger="schedule", report={"errors": []}),
+                   Run(kind="housekeeping", status="done", trigger="schedule", report={"errors": []})])
+    rows = client.get("/api/discovery/runs").json()
+    assert [r["kind"] for r in rows] == ["findaphd"] and rows[0]["added"] == 2
